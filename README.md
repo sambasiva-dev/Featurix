@@ -1,2 +1,117 @@
-# Featurix
-Featurix is an open source, production-grade feature management platform built for the teams who need more than simple on/off flags
+# ⚡ Featurix
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Spring%20Boot-3.2%2B-6DB33F?style=for-the-badge&logo=springboot&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Vue.js-3-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white"/>
+  <img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge"/>
+  <img src="https://img.shields.io/badge/PRs-Welcome-brightgreen?style=for-the-badge"/>
+</p>
+
+<p align="center">
+  <b>Context-aware feature evaluation engine for modern applications.</b><br/>
+  Multi-strategy toggles · Environment pipelines · Reactive architecture · AOP SDK
+</p>
+
+---
+
+## What is Featurix?
+
+**Featurix** is an open source, production-grade feature management platform built for the teams who need more than simple on/off flags.
+
+Most feature flag tools give you a boolean. Featurix gives you an **evaluation engine** — one that inspects roles, HTTP headers, request body attributes, schedules, and user context to make intelligent, real-time decisions about what each user sees.
+
+Pair that with multi-stage environment pipelines (Dev → Stage → Prod), a reactive Spring WebFlux backend, and a glassmorphism Vue.js dashboard, and you have a feature management platform built for modern engineering teams.
+
+
+---
+
+## ✨ Features
+
+### 🎯 Multi-Strategy Evaluation
+Go beyond boolean flags. Featurix evaluates features against rich runtime context:
+
+| Strategy | Description |
+|---|---|
+| **Boolean** | Simple on/off toggle |
+| **Role-Based** | Enable for specific user roles (e.g. `ADMIN`, `BETA_TESTER`) |
+| **User-Based** | Target individual user IDs or groups |
+| **HTTP Header** | Toggle based on request headers (e.g. `X-Beta-User: true`) |
+| **Request Body** | Evaluate against JSON request body attributes |
+| **Scheduled** | Automatically enable/disable on a defined time window |
+| **Percentage Rollout** | Gradual rollout to a % of users via consistent hashing |
+
+### 🔁 Workflow & Environment Pipelines
+Define multi-stage propagation pipelines and promote features with confidence:
+
+```
+Dev  ──►  Stage  ──►  Prod
+ ✓          ✓          ⏳
+```
+
+- Define custom pipeline stages per project
+- One-click promotion between environments
+- Approval gates before production promotion
+- Full audit trail of every promotion event
+
+### 🖥️ Modern Dashboard
+A premium Vue.js 3 dashboard to manage everything visually:
+
+- Glassmorphism UI built with Vue.js 3 + Vite
+- Real-time flag status across all environments
+- Pipeline promotion with visual stage tracking
+- Audit history timeline with full change visibility
+- Role-based access control for dashboard users
+
+### 🔒 Safe Concurrent Updates
+- **ETag-based optimistic concurrency** — no silent overwrites
+- Conflict detection on simultaneous flag updates
+- Version history per flag
+
+### 📋 Audit History
+Every change is recorded:
+- Who changed it, when, and from what value
+- Full promotion timeline across environments
+- Exportable audit logs (JSON / CSV)
+
+---
+# 🤝 Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request.
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+Please follow [Conventional Commits](https://www.conventionalcommits.org/) for commit messages.
+
+---
+
+## 📋 Roadmap
+
+- [ ] gRPC evaluation endpoint for low-latency SDK calls
+- [ ] Webhook notifications on flag state changes
+- [ ] OpenTelemetry tracing integration
+- [ ] Kubernetes operator for GitOps-based flag management
+- [ ] Multi-tenancy support
+- [ ] CLI tool (`featurix-cli`) for pipeline promotion in CI/CD
+- [ ] Go and Node.js SDK
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.
+
+---
+
+## 📄 License
+
+Featurix is licensed under the **Apache License 2.0**.
+See [LICENSE](LICENSE) for the full text.
+
+---
+
+<p align="center">
+  Made with ❤️ by the Featurix community.<br/>
+  <a href="https://github.com/featurix/featurix/issues">Report a Bug</a> · 
+  <a href="https://github.com/featurix/featurix/issues">Request a Feature</a> · 
+  <a href="https://featurix.io/docs">Documentation</a>
+</p>

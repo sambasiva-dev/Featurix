@@ -1,0 +1,67 @@
+Featurix
+Copyright 2026 Featurix Contributors
+
+This product is licensed under the Apache License, Version 2.0.
+You may obtain a copy of the License at:
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+=========================================================================
+THIRD-PARTY DEPENDENCIES
+=========================================================================
+
+This product includes software developed by the following projects,
+each distributed under their respective licenses:
+
+-------------------------------------------------------------------------
+Spring Boot (https://spring.io/projects/spring-boot)
+Copyright 2012-2024 the original author or authors.
+Licensed under the Apache License, Version 2.0.
+-------------------------------------------------------------------------
+
+-------------------------------------------------------------------------
+Project Reactor (https://projectreactor.io)
+Copyright 2014-2024 the original author or authors.
+Licensed under the Apache License, Version 2.0.
+-------------------------------------------------------------------------
+
+-------------------------------------------------------------------------
+R2DBC (https://r2dbc.io)
+Copyright 2018-2024 the original author or authors.
+Licensed under the Apache License, Version 2.0.
+-------------------------------------------------------------------------
+
+-------------------------------------------------------------------------
+Liquibase (https://www.liquibase.org)
+Copyright 2006-2024 Liquibase Inc.
+Licensed under the Apache License, Version 2.0.
+-------------------------------------------------------------------------
+
+-------------------------------------------------------------------------
+Lombok (https://projectlombok.org)
+Copyright 2009-2024 The Project Lombok Authors.
+Licensed under the MIT License.
+-------------------------------------------------------------------------
+
+-------------------------------------------------------------------------
+Vue.js (https://vuejs.org)
+Copyright 2014-2024 Evan You.
+Licensed under the MIT License.
+-------------------------------------------------------------------------
+
+-------------------------------------------------------------------------
+Vite (https://vitejs.dev)
+Copyright 2019-2024 Evan You and Vite Contributors.
+Licensed under the MIT License.
+-------------------------------------------------------------------------
+
+=========================================================================
+CONTRIBUTORS
+=========================================================================
+
+The following individuals have contributed to Featurix.
+For a full list, see: https://github.com/featurix/featurix/graphs/contributors
+
+(Maintainers and contributors are listed here as the project grows.)
+
+=========================================================================
