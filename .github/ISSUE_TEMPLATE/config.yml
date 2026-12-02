@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: mailto:security@featurix.io
+    about: Report security issues privately by email. Do not open a public issue.
+  - name: Question or discussion
+    url: https://github.com/featurix/featurix/discussions
+    about: Ask questions and share ideas in GitHub Discussions.
