@@ -1,0 +1,331 @@
+openapi: 3.0.3
+info:
+  title: Featurix Environments API
+  version: 1.0.0
+  description: |
+    CRUD operations for Featurix environments (for example Dev, Stage, Prod).
+    An environment has a required `name` and an optional `description`.
+
+    Updates and deletes support optional optimistic concurrency with the `ETag`
+    and `If-Match` headers, matching the concurrency model described in the README.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Environments
+    description: Manage environments
+paths:
+  /api/v1/environments:
+    get:
+      tags: [Environments]
+      operationId: listEnvironments
+      summary: Get all environments
+      description: Returns every environment, ordered by `name`.
+      responses:
+        '200':
+          description: List of environments (empty array if none exist)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Environment'
+              example:
+                - id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  name: Dev
+                  description: Development environment
+                  createdAt: '2026-12-02T10:15:30Z'
+                  updatedAt: '2026-12-02T10:15:30Z'
+                - id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                  name: Prod
+                  description: Live environment serving end users
+                  createdAt: '2026-12-02T10:20:00Z'
+                  updatedAt: '2026-12-02T11:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Environments]
+      operationId: createEnvironment
+      summary: Create an environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnvironmentRequest'
+            example:
+              name: Stage
+              description: Pre-production environment used for final validation
+      responses:
+        '201':
+          description: Environment created
+          headers:
+            Location:
+              description: URI of the created environment
+              schema:
+                type: string
+                format: uri
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/environments/{environmentId}:
+    parameters:
+      - $ref: '#/components/parameters/EnvironmentId'
+    get:
+      tags: [Environments]
+      operationId: getEnvironment
+      summary: Get an environment
+      responses:
+        '200':
+          description: Environment found
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Environments]
+      operationId: updateEnvironment
+      summary: Update an environment
+      description: |
+        Replaces the environment's `name` and `description`.
+        If an `If-Match` header is sent and does not match the current ETag,
+        the update is rejected with `412 Precondition Failed`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnvironmentRequest'
+            example:
+              name: Production
+              description: Live environment serving end users
+      responses:
+        '200':
+          description: Environment updated
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+    delete:
+      tags: [Environments]
+      operationId: deleteEnvironment
+      summary: Delete an environment
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Environment deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+
+components:
+  parameters:
+    EnvironmentId:
+      name: environmentId
+      in: path
+      required: true
+      description: Unique identifier of the environment
+      schema:
+        type: string
+        format: uuid
+        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: |
+        ETag of the version the client last read. If it does not match the
+        current version, the request fails with `412 Precondition Failed`.
+      schema:
+        type: string
+        example: '"3"'
+
+  headers:
+    ETag:
+      description: Version tag of the environment, for use with `If-Match`
+      schema:
+        type: string
+        example: '"3"'
+
+  schemas:
+    EnvironmentRequest:
+      type: object
+      description: Payload for creating or updating an environment
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 36
+          description: Display name of the environment. Must be unique.
+          example: Stage
+        description:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: Optional free-text description of the environment's purpose
+          example: Pre-production environment used for final validation
+
+    Environment:
+      type: object
+      description: An environment as returned by the API
+      required: [id, name, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        name:
+          type: string
+          example: Stage
+        description:
+          type: string
+          nullable: true
+          example: Pre-production environment used for final validation
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-02T10:15:30Z'
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-02T11:00:00Z'
+
+    Error:
+      type: object
+      description: Error response following RFC 7807 (Problem Details)
+      required: [ title, status, detail, instance]
+      properties:
+        title:
+          type: string
+          description: Short, human-readable summary of the error type
+          example: Request validation failed
+        status:
+          type: integer
+          description: HTTP status code
+          example: 400
+        detail:
+          type: string
+          description: Human-readable explanation specific to this occurrence
+          example: One or more fields failed validation.
+        instance:
+          type: string
+          description: URI path of the request that produced the error
+          example: /v1/environments
+        errors:
+          type: array
+          description: Field-level validation errors, if any
+          items:
+            $ref: '#/components/schemas/FieldError'
+          example:
+            - field: email
+              code: INVALID_FORMAT
+              message: Must be a valid email address.
+            - field: items[0].quantity
+              code: MIN_VALUE
+              message: Quantity must be at least 1.
+
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+          description: Path of the offending field in the request
+          example: items[0].quantity
+        code:
+          type: string
+          description: Machine-readable error code
+          example: MIN_VALUE
+        message:
+          type: string
+          description: Human-readable description of the problem
+          example: Quantity must be at least 1.
+
+  responses:
+    BadRequest:
+      description: Request validation failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Authenticated user lacks permission for this operation
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Environment does not exist
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: An environment with the same name already exists
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PreconditionFailed:
+      description: The `If-Match` ETag does not match the current version
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
