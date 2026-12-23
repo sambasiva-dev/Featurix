@@ -8,12 +8,16 @@ info:
 
     Updates and deletes support optional optimistic concurrency with the `ETag`
     and `If-Match` headers, matching the concurrency model described in the README.
+
+    All endpoints require a JWT bearer token in the `Authorization` header.
 servers:
   - url: http://localhost:8080
     description: Local development
 tags:
   - name: Environments
     description: Manage environments
+security:
+  - bearerAuth: []
 paths:
   /api/v1/environments:
     get:
@@ -165,6 +169,13 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access token issued by the Featurix authentication service.
+
   parameters:
     EnvironmentId:
       name: environmentId
@@ -244,8 +255,13 @@ components:
     Error:
       type: object
       description: Error response following RFC 7807 (Problem Details)
-      required: [ title, status, detail, instance]
+      required: [title, status, detail, instance]
       properties:
+        type:
+          type: string
+          format: uri
+          description: URI identifying the problem type
+          example: https://featurix.io/problems/validation-failed
         title:
           type: string
           description: Short, human-readable summary of the error type
@@ -261,19 +277,19 @@ components:
         instance:
           type: string
           description: URI path of the request that produced the error
-          example: /v1/environments
+          example: /api/v1/environments
         errors:
           type: array
           description: Field-level validation errors, if any
           items:
             $ref: '#/components/schemas/FieldError'
           example:
-            - field: email
-              code: INVALID_FORMAT
-              message: Must be a valid email address.
-            - field: items[0].quantity
-              code: MIN_VALUE
-              message: Quantity must be at least 1.
+            - field: name
+              code: INVALID_LENGTH
+              message: Name must be between 1 and 36 characters.
+            - field: description
+              code: MAX_LENGTH
+              message: Description must be at most 500 characters.
 
     FieldError:
       type: object
@@ -282,15 +298,15 @@ components:
         field:
           type: string
           description: Path of the offending field in the request
-          example: items[0].quantity
+          example: name
         code:
           type: string
           description: Machine-readable error code
-          example: MIN_VALUE
+          example: INVALID_LENGTH
         message:
           type: string
           description: Human-readable description of the problem
-          example: Quantity must be at least 1.
+          example: Name must be between 1 and 36 characters.
 
   responses:
     BadRequest:
@@ -300,7 +316,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unauthorized:
-      description: Missing or invalid credentials
+      description: Missing or invalid JWT bearer token
       content:
         application/problem+json:
           schema:
