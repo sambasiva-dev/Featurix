@@ -37,7 +37,7 @@ Project decisions and open items are recorded in `openspec/config.yaml` (`contex
 
 ## Structure and layering
 
-Folder shape: Maven modules `featurix-core`, `featurix-persistence`, `featurix-api`, `featurix-spring-boot-starter`, plus `featurix-dashboard`. Packages inside each module MUST be organised by business feature under the package root `io.featurix`.
+Folder shape: Maven modules `featurix-core`, `featurix-persistence`, `featurix-api`, `featurix-spring-boot-starter`, plus `featurix-dashboard`. Java modules live under `server/`. Packages inside each module MUST be organised by business feature under the package root `io.featurix`.
 
 Allowed call direction:
 
@@ -61,9 +61,9 @@ Layering defects (each is an automatic CRITICAL):
 
 ## Testing
 
-- Unit tests MUST live in `featurix-*/src/test/java` (JUnit 5 + Mockito, JUnit Jupiter assertions) and `featurix-dashboard/src/__tests__` (Vitest + Vue Test Utils).
+- Unit tests MUST live in `server/featurix-*/src/test/java` (JUnit 5 + Mockito, JUnit Jupiter assertions) and `featurix-dashboard/src/__tests__` (Vitest + Vue Test Utils).
 - Unit tests MUST mock collaborators and MUST NOT touch a real database, network, or other infrastructure.
-- Integration tests MUST use Testcontainers + Spring Boot Test with real PostgreSQL, MUST fake external collaborators, and MUST be tagged `@Tag("integration")` in `featurix-*/src/test/java`.
+- Integration tests MUST use Testcontainers + Spring Boot Test with real PostgreSQL, MUST fake external collaborators, and MUST be tagged `@Tag("integration")` in `server/featurix-*/src/test/java`.
 - API contract tests MUST use `WebTestClient`.
 - End-to-end tests MUST be written with Playwright and live in `tests/e2e/`.
 - Performance tests MUST be written with k6 and live in `tests/performance/`; smoke and sustained scenarios run locally or in a dev session, and no dedicated performance environment exists, so spike and soak scenarios are not run for now.

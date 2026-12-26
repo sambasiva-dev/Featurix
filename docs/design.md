@@ -6,6 +6,10 @@
 | File | Covers |
 | :-- | :-- |
 | `docs/design.md` (this file) | C1 context and C2 containers |
+| `docs/design/components.md` | C3 component diagram |
+| `docs/design/data-model.md` | C4 data model |
+| `docs/design/platform.md` | Shared inventory and cross-cutting decisions |
+| `docs/design/telemetry.md` | Non-functional telemetry |
 | `docs/design/featurix-core.md` | featurix-core: evaluation engine and domain models |
 | `docs/design/featurix-persistence.md` | featurix-persistence: R2DBC entities, repositories, and Liquibase migrations |
 | `docs/design/featurix-api.md` | featurix-api: Spring WebFlux REST API |
@@ -18,26 +22,34 @@
 
 ```mermaid
 flowchart LR
-    Engineer([Engineering team]) -->|defines and promotes features| Featurix["Featurix platform - PLANNED"]
-    Auditor([Auditor]) -->|reviews change history| Featurix
-    App([Application using feature decisions]) -->|requests feature decisions| Featurix
-
-    classDef planned stroke-dasharray:5 5,stroke:#888,fill:#fafafa;
-    class Featurix planned;
+    Client([API client]) -->|"manages environments over HTTP, unauthenticated"| Featurix["Featurix platform<br/>environment management live"]
+    Engineer([Engineering team]) -.->|"PLANNED: defines and promotes features"| Featurix
+    Auditor([Auditor]) -.->|"PLANNED: reviews change history"| Featurix
+    App([Application using feature decisions]) -.->|"PLANNED: requests feature decisions"| Featurix
 ```
 
 ## 2. Containers (C2)
 
+`featurix-core` and `featurix-persistence` are libraries inside the `featurix-api` process.
+
 ```mermaid
 flowchart LR
-    Team([Team member]) -->|uses| Dashboard["featurix-dashboard<br/>Vue 3 + Vite - PLANNED"]
-    App([Application under management]) -->|uses| Starter["featurix-spring-boot-starter<br/>Auto-configuration + AOP SDK - PLANNED"]
-    Dashboard -->|REST /api/v1| Api["featurix-api<br/>Spring WebFlux REST API - PLANNED"]
-    Api -->|evaluates via| Core["featurix-core<br/>Evaluation engine + domain models - PLANNED"]
-    Api -->|reads and writes via| Persistence["featurix-persistence<br/>R2DBC repositories + Liquibase migrations - PLANNED"]
-    Persistence -->|persists to| Db[("PostgreSQL - PLANNED")]
-    Starter -->|evaluates via| Core
+    Client([API client]) -->|"HTTP /api/v1/environments, port 8080"| Api
+    subgraph Jvm ["featurix-api process"]
+        Api["featurix-api<br/>Spring WebFlux REST API"]
+        Persistence["featurix-persistence<br/>R2DBC repositories + Liquibase changelog"]
+        Core["featurix-core<br/>Domain models"]
+        Api --> Persistence
+        Api --> Core
+    end
+    Persistence -->|"R2DBC, request paths"| Db[("PostgreSQL 16")]
+    Api -->|"JDBC, Liquibase at startup only"| Db
+
+    Team([Team member]) -.-> Dashboard["featurix-dashboard<br/>Vue 3 + Vite - PLANNED"]
+    Dashboard -.->|"REST /api/v1 - PLANNED"| Api
+    App([Application under management]) -.-> Starter["featurix-spring-boot-starter<br/>Auto-configuration + AOP SDK - PLANNED"]
+    Starter -.->|"evaluates via - PLANNED"| Core
 
     classDef planned stroke-dasharray:5 5,stroke:#888,fill:#fafafa;
-    class Dashboard,Api,Core,Persistence,Starter,Db planned;
+    class Dashboard,Starter planned;
 ```

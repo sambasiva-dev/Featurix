@@ -31,3 +31,6 @@ replay_pid*
 out/
 cmake-build-*/
 .idea_modules/
+
+# Maven build output
+target/

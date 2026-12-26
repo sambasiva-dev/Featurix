@@ -19,7 +19,7 @@ Business-rule and open-question IDs are global (BR-nn, OQ-n) and stay stable acr
 
 ## 1. Platform Overview
 
-**Status: PLANNED** — nothing in Featurix is built yet; every capability below is planned.
+**Status: IN PROGRESS** — environment management is delivered; other capabilities are planned unless their component file says otherwise.
 
 Featurix is a feature-management platform that helps teams decide what each user sees. A feature can be switched on or off, targeted by role, individual user, request header, request data attribute, or time window, or released gradually to a percentage of users. Teams organise releases across environments with promotion pipelines and approval gates, keep a full audit history of changes and promotions with export, and manage everything from a dashboard with role-based access. An in-application integration lets applications obtain feature decisions directly. The roadmap items listed in the README are out of scope for v1.
 
@@ -31,4 +31,4 @@ Featurix is a feature-management platform that helps teams decide what each user
 | Dashboard and access | Dashboard experience and role-based access |
 | Application integration kit | In-application evaluation integration |
 
-All feature rows in the component files under `docs/spec/` are marked `planned`.
+Each component file under `docs/spec/` marks the status of its features.

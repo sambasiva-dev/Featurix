@@ -15,14 +15,14 @@ context: |
 
   testing:
     unit: JUnit 5 + Mockito with JUnit Jupiter assertions; mocks only -- no real PostgreSQL, network, or other infrastructure
-    integration: Testcontainers + Spring Boot Test with real PostgreSQL, external collaborators faked; tagged @Tag("integration") in featurix-*/src/test/java
+    integration: Testcontainers + Spring Boot Test with real PostgreSQL, external collaborators faked; tagged @Tag("integration") in server/featurix-*/src/test/java
     e2e: Playwright
     performance: k6
 
   paths:
-    src: featurix-*/src/main/java, featurix-dashboard/src
-    unit_tests: featurix-*/src/test/java, featurix-dashboard/src/__tests__
-    integration_tests: featurix-*/src/test/java (@Tag("integration"))
+    src: server/featurix-*/src/main/java, featurix-dashboard/src
+    unit_tests: server/featurix-*/src/test/java, featurix-dashboard/src/__tests__
+    integration_tests: server/featurix-*/src/test/java (@Tag("integration"))
     e2e: tests/e2e
     performance: tests/performance
     product_doc: docs/specification.md      # INDEX; component files in docs/spec/
@@ -34,7 +34,7 @@ context: |
   standards_file: openspec/standards.md
 
   structure:
-    style: Maven modules by layer (featurix-core, featurix-persistence, featurix-api, featurix-spring-boot-starter) plus featurix-dashboard; packages organised by business feature inside each module
+    style: Maven modules by layer (featurix-core, featurix-persistence, featurix-api, featurix-spring-boot-starter) plus featurix-dashboard; Java modules live under server/; packages organised by business feature inside each module
     layering: "featurix-api -> featurix-core and featurix-persistence; featurix-persistence -> featurix-core; featurix-spring-boot-starter -> featurix-core; featurix-dashboard -> REST API only. featurix-core must not depend on Spring WebFlux, Spring Boot, or featurix-persistence; featurix-persistence holds no business rules; featurix-api controllers hold no evaluation/targeting logic and no blocking/JDBC calls on reactive paths. Full rules: openspec/standards.md"
     projects:
       featurix-core: evaluation engine and domain models
@@ -50,7 +50,7 @@ context: |
     - 2026-12-23: REST base /api/v1; UUID identifiers; JSON with ISO-8601 UTC timestamps; errors as RFC 7807 application/problem+json.
     - 2026-12-23: Optimistic concurrency via ETag/If-Match (412 on stale If-Match, 409 on duplicate name).
     - 2026-12-23: PostgreSQL via Spring Data R2DBC (not JPA); schema migrations owned by Liquibase; Spring WebFlux + Reactor; dashboard Vue 3 Composition API + TypeScript + Vitest; package root io.featurix; packages by business feature inside each module.
-    - 2026-12-23: No application code exists yet; every feature is planned.
+    - 2026-12-26: Java modules live under server/ with the parent POM and Maven wrapper at the repository root. The Environment API is implemented (change environment-api); other features are planned.
     - 2026-12-23: Dashboard authentication/authorization uses Spring Security with JWT.
     - 2026-12-23: Retry/circuit-breaker tooling is Resilience4j.
     - 2026-12-23: No dedicated performance environment; spike and soak scenarios are not run for now.

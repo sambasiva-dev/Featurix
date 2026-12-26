@@ -296,7 +296,9 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Conflict:
-      description: An environment with the same name already exists
+      description: |
+        An environment with the same name already exists, or an update without `If-Match` could not be
+        applied because of concurrent changes and can be retried
       content:
         application/problem+json:
           schema:
