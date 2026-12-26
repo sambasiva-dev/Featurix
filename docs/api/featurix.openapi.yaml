@@ -8,16 +8,12 @@ info:
 
     Updates and deletes support optional optimistic concurrency with the `ETag`
     and `If-Match` headers, matching the concurrency model described in the README.
-
-    All endpoints require a JWT bearer token in the `Authorization` header.
 servers:
   - url: http://localhost:8080
     description: Local development
 tags:
   - name: Environments
     description: Manage environments
-security:
-  - bearerAuth: []
 paths:
   /api/v1/environments:
     get:
@@ -45,10 +41,7 @@ paths:
                   description: Live environment serving end users
                   createdAt: '2026-12-02T10:20:00Z'
                   updatedAt: '2026-12-02T11:00:00Z'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
     post:
       tags: [Environments]
       operationId: createEnvironment
@@ -81,10 +74,7 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
 
   /api/v1/environments/{environmentId}:
     parameters:
@@ -103,10 +93,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Environment'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
         '404':
           $ref: '#/components/responses/NotFound'
     put:
@@ -140,10 +127,7 @@ paths:
                 $ref: '#/components/schemas/Environment'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -159,23 +143,13 @@ paths:
       responses:
         '204':
           description: Environment deleted
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
         '404':
           $ref: '#/components/responses/NotFound'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
 
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT access token issued by the Featurix authentication service.
-
   parameters:
     EnvironmentId:
       name: environmentId
@@ -311,18 +285,6 @@ components:
   responses:
     BadRequest:
       description: Request validation failed
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Unauthorized:
-      description: Missing or invalid JWT bearer token
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Forbidden:
-      description: Authenticated user lacks permission for this operation
       content:
         application/problem+json:
           schema:
