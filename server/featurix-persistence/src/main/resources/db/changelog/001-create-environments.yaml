@@ -1,0 +1,137 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-environments
+      author: featurix
+      changes:
+        - createTable:
+            tableName: environments
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(500)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: environments
+            columnNames: name
+            constraintName: ux_environments_name
+      rollback:
+        - dropTable:
+            tableName: environments
+  - changeSet:
+      id: 002-seed-environments
+      author: featurix
+      changes:
+        - insert:
+            tableName: environments
+            columns:
+              - column:
+                  name: id
+                  value: "01a2afa5-ac00-7000-9573-f3341b7b3b4e"
+              - column:
+                  name: name
+                  value: Dev
+              - column:
+                  name: description
+                  value: Development
+              - column:
+                  name: version
+                  valueNumeric: 1
+              - column:
+                  name: created_at
+                  value: "2026-12-26T00:00:00Z"
+              - column:
+                  name: updated_at
+                  value: "2026-12-26T00:00:00Z"
+        - insert:
+            tableName: environments
+            columns:
+              - column:
+                  name: id
+                  value: "01a2afa5-ac00-7001-a92d-4138eb8e064e"
+              - column:
+                  name: name
+                  value: Test
+              - column:
+                  name: description
+                  value: Test
+              - column:
+                  name: version
+                  valueNumeric: 1
+              - column:
+                  name: created_at
+                  value: "2026-12-26T00:00:00Z"
+              - column:
+                  name: updated_at
+                  value: "2026-12-26T00:00:00Z"
+        - insert:
+            tableName: environments
+            columns:
+              - column:
+                  name: id
+                  value: "01a2afa5-ac00-7002-b05d-01cc00614e28"
+              - column:
+                  name: name
+                  value: Stage
+              - column:
+                  name: description
+                  value: Stage
+              - column:
+                  name: version
+                  valueNumeric: 1
+              - column:
+                  name: created_at
+                  value: "2026-12-26T00:00:00Z"
+              - column:
+                  name: updated_at
+                  value: "2026-12-26T00:00:00Z"
+        - insert:
+            tableName: environments
+            columns:
+              - column:
+                  name: id
+                  value: "01a2afa5-ac00-7003-84c3-8b15867ab5b4"
+              - column:
+                  name: name
+                  value: Production
+              - column:
+                  name: description
+                  value: Production
+              - column:
+                  name: version
+                  valueNumeric: 1
+              - column:
+                  name: created_at
+                  value: "2026-12-26T00:00:00Z"
+              - column:
+                  name: updated_at
+                  value: "2026-12-26T00:00:00Z"
+      rollback:
+        - delete:
+            tableName: environments
+            where: "id IN ('01a2afa5-ac00-7000-9573-f3341b7b3b4e', '01a2afa5-ac00-7001-a92d-4138eb8e064e', '01a2afa5-ac00-7002-b05d-01cc00614e28', '01a2afa5-ac00-7003-84c3-8b15867ab5b4')"

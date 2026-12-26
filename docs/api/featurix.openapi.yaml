@@ -41,10 +41,7 @@ paths:
                   description: Live environment serving end users
                   createdAt: '2026-12-02T10:20:00Z'
                   updatedAt: '2026-12-02T11:00:00Z'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
     post:
       tags: [Environments]
       operationId: createEnvironment
@@ -77,10 +74,7 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
 
   /api/v1/environments/{environmentId}:
     parameters:
@@ -99,10 +93,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Environment'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
         '404':
           $ref: '#/components/responses/NotFound'
     put:
@@ -136,10 +127,7 @@ paths:
                 $ref: '#/components/schemas/Environment'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -155,10 +143,7 @@ paths:
       responses:
         '204':
           description: Environment deleted
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+
         '404':
           $ref: '#/components/responses/NotFound'
         '412':
@@ -244,8 +229,13 @@ components:
     Error:
       type: object
       description: Error response following RFC 7807 (Problem Details)
-      required: [ title, status, detail, instance]
+      required: [title, status, detail, instance]
       properties:
+        type:
+          type: string
+          format: uri
+          description: URI identifying the problem type
+          example: https://featurix.io/problems/validation-failed
         title:
           type: string
           description: Short, human-readable summary of the error type
@@ -261,19 +251,19 @@ components:
         instance:
           type: string
           description: URI path of the request that produced the error
-          example: /v1/environments
+          example: /api/v1/environments
         errors:
           type: array
           description: Field-level validation errors, if any
           items:
             $ref: '#/components/schemas/FieldError'
           example:
-            - field: email
-              code: INVALID_FORMAT
-              message: Must be a valid email address.
-            - field: items[0].quantity
-              code: MIN_VALUE
-              message: Quantity must be at least 1.
+            - field: name
+              code: INVALID_LENGTH
+              message: Name must be between 1 and 36 characters.
+            - field: description
+              code: MAX_LENGTH
+              message: Description must be at most 500 characters.
 
     FieldError:
       type: object
@@ -282,31 +272,19 @@ components:
         field:
           type: string
           description: Path of the offending field in the request
-          example: items[0].quantity
+          example: name
         code:
           type: string
           description: Machine-readable error code
-          example: MIN_VALUE
+          example: INVALID_LENGTH
         message:
           type: string
           description: Human-readable description of the problem
-          example: Quantity must be at least 1.
+          example: Name must be between 1 and 36 characters.
 
   responses:
     BadRequest:
       description: Request validation failed
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Unauthorized:
-      description: Missing or invalid credentials
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Error'
-    Forbidden:
-      description: Authenticated user lacks permission for this operation
       content:
         application/problem+json:
           schema:
@@ -318,7 +296,9 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Conflict:
-      description: An environment with the same name already exists
+      description: |
+        An environment with the same name already exists, or an update without `If-Match` could not be
+        applied because of concurrent changes and can be retried
       content:
         application/problem+json:
           schema:

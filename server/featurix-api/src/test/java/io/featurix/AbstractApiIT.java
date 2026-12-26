@@ -1,0 +1,131 @@
+package io.featurix;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.UUID;
+
+import io.featurix.environment.entity.EnvironmentEntity;
+import io.featurix.environment.repository.EnvironmentRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.reactive.server.EntityExchangeResult;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Full-stack integration harness: the real application on a random port against one shared PostgreSQL container,
+ * with an empty {@code environments} table around every test.
+ */
+@Tag("integration")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+abstract class AbstractApiIT {
+
+    protected static final String PATH = "/api/v1/environments";
+    protected static final Instant FIXTURE_TIME = Instant.parse("2026-12-20T10:00:00Z");
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final PostgreSQLContainer POSTGRES = PostgresSupport.start();
+
+    @Autowired
+    protected EnvironmentRepository repository;
+
+    protected WebTestClient client;
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        PostgresSupport.register(registry, POSTGRES);
+    }
+
+    @BeforeEach
+    void prepare(@Value("${local.server.port}") int port) {
+        client = WebTestClient.bindToServer()
+                .baseUrl("http://localhost:" + port)
+                .responseTimeout(Duration.ofSeconds(20))
+                .build();
+        repository.deleteAll().block();
+    }
+
+    @AfterEach
+    void cleanUp() {
+        repository.deleteAll().block();
+    }
+
+    protected EnvironmentEntity insert(String name, String description, long version) {
+        EnvironmentEntity row = repository.save(new EnvironmentEntity(
+                UUID.randomUUID(), name, description, FIXTURE_TIME, FIXTURE_TIME, 0L)).block();
+        while (row.version() < version) {
+            row = repository.save(row).block();
+        }
+        return row;
+    }
+
+    protected Response get(String path) {
+        return read(client.get().uri(path).exchange());
+    }
+
+    protected Response post(String body) {
+        return read(client.post().uri(PATH).contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange());
+    }
+
+    protected Response put(String id, String body, String... ifMatch) {
+        return read(client.put().uri(PATH + "/" + id)
+                .headers(headers -> Arrays.stream(ifMatch).forEach(headers::setIfMatch))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange());
+    }
+
+    protected Response delete(String id, String... ifMatch) {
+        return read(client.delete().uri(PATH + "/" + id)
+                .headers(headers -> Arrays.stream(ifMatch).forEach(headers::setIfMatch))
+                .exchange());
+    }
+
+    protected static void assertProblem(Response response, int status, String instance) {
+        assertEquals(status, response.status());
+        assertEquals(MediaType.APPLICATION_PROBLEM_JSON, response.headers().getContentType());
+        assertEquals(status, response.body().path("status").asInt());
+        assertEquals(instance, response.body().path("instance").asString());
+        assertFalse(response.body().path("title").asString().isBlank());
+        assertFalse(response.body().path("detail").asString().isBlank());
+        assertFalse(response.body().has("trace"));
+        assertFalse(response.body().has("stackTrace"));
+    }
+
+    private static Response read(WebTestClient.ResponseSpec spec) {
+        EntityExchangeResult<byte[]> result = spec.expectBody().returnResult();
+        byte[] bytes = result.getResponseBody();
+        JsonNode body = bytes == null || bytes.length == 0 ? null : JSON.readTree(bytes);
+        return new Response(result.getStatus().value(), result.getResponseHeaders(), body);
+    }
+
+    /** Status, headers, and parsed JSON body ({@code null} when empty) of one exchange. */
+    protected record Response(int status, HttpHeaders headers, JsonNode body) {
+
+        String id() {
+            return body.path("id").asString();
+        }
+
+        String text(String property) {
+            return body.path(property).asString();
+        }
+
+        String etag() {
+            return headers.getETag();
+        }
+    }
+}

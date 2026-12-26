@@ -1,7 +1,7 @@
 # ⚡ Featurix
 <p align="center">
-  <img src="https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Spring%20Boot-3.2%2B-6DB33F?style=for-the-badge&logo=springboot&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Java-25%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Spring%20Boot-4.2%2B-6DB33F?style=for-the-badge&logo=springboot&logoColor=white"/>
   <img src="https://img.shields.io/badge/Vue.js-3-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white"/>
   <img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge"/>
   <img src="https://img.shields.io/badge/PRs-Welcome-brightgreen?style=for-the-badge"/>
@@ -77,6 +77,65 @@ Every change is recorded:
 # 🤝 Contributing
 
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request.
+
+## 🛠️ Local Development Setup
+
+This repository uses [OpenSpec](https://github.com/fission-ai/openspec) and [opencode](https://github.com/opencode-code/opencode) for Software Design Document (SDD) development. The local setup provides a standardized way to initialize and work with OpenSpec changes.
+
+1. Install latest [Node.js](https://nodejs.org/en/download) 
+2. Install OpenCode
+```
+npm install -g @opencode/cli
+```
+3. Install OpenSpec
+```
+npm install -g @fission-ai/openspec@latest
+```
+
+
+### OpenSpec Workflow
+
+The full SDD lifecycle is supported:
+
+```
+proposal → specs → design → test-plan → tasks → apply → post-apply → archive
+```
+
+Each phase is documented and can be invoked via the OpenSpec CLI or opencode tools.
+
+### opencode Session Usage
+
+For isolated change development, use opencode sessions:
+
+```bash
+# Create a new session for a change
+opencode session create my-feature-change
+
+# Work in the session, then end when done
+opencode session end
+```
+
+Decisions made in opencode sessions are persisted to the change artifacts and `openspec/config.yaml`, ensuring they reach all subagents.
+
+### Change Artifacts
+
+Each change produces the following artifacts (per the proposal's `## Artifact Plan`):
+
+- **specs** — Product specifications and feature specifications
+- **design** — System architecture and design documentation
+- **test-plan** — Unit, integration, and e2e test plans
+- **tasks** — Implementation task list
+- **e2e-test** — End-to-end test suite (Playwright)
+- **performance-test** — Performance test suite (k6)
+- **cost-report** — Token usage and cost tracking
+- **final-code-review** — Production-readiness audit (review depth dependent)
+
+### Getting Help
+
+- Review [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines
+- Check [openspec/standards.md](openspec/standards.md) for engineering standards
+- Read [AGENT.md](AGENT.md) for the SDD lifecycle and delegation rules
+- Use `/openspec-status <name>` to check change status
 
 1. Fork the repository
 2. Create your feature branch (`git checkout -b feature/amazing-feature`)

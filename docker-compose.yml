@@ -1,0 +1,31 @@
+# Docker Compose for local testing of the Featurix environments API.
+#
+# Start everything:
+#   docker compose up --build
+#
+# Stop and remove:
+#   docker compose down
+#
+# The API is available at http://localhost:8080
+# PostgreSQL is available at localhost:5433
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: featurix-db
+    environment:
+      POSTGRES_DB: featurix
+      POSTGRES_USER: featurix
+      POSTGRES_PASSWORD: featurix
+    ports:
+      - "5433:5432"
+    volumes:
+      - featurix-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U featurix -d featurix"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  featurix-db-data:

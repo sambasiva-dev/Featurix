@@ -1,0 +1,19 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: featurix-api
+  r2dbc:
+    url: r2dbc:postgresql://${FEATURIX_DB_HOST:localhost}:${FEATURIX_DB_PORT:5433}/${FEATURIX_DB_NAME:featurix}
+    username: ${FEATURIX_DB_USER:featurix}
+    password: ${FEATURIX_DB_PASSWORD:featurix}
+  liquibase:
+    # Dedicated JDBC connection used only for startup migrations; request paths use R2DBC.
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    url: jdbc:postgresql://${FEATURIX_DB_HOST:localhost}:${FEATURIX_DB_PORT:5433}/${FEATURIX_DB_NAME:featurix}
+    user: ${FEATURIX_DB_USER:featurix}
+    password: ${FEATURIX_DB_PASSWORD:featurix}
+  web:
+    error:
+      include-stacktrace: never

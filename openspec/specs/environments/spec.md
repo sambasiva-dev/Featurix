@@ -1,0 +1,200 @@
+# environments Specification
+
+## Purpose
+
+Defines the Environment API capability: callers can list, create, retrieve, update, and delete named environments such as Dev, Test, Stage, and Production, with field validation, case-sensitive unique names, seeded defaults, RFC 7807 error responses, and ETag/If-Match optimistic concurrency.
+
+## Requirements
+
+### Requirement: Default environments are seeded on initialization
+The system SHALL provide four default environments when it is freshly initialized: name `Dev` with description `Development`, name `Test` with description `Test`, name `Stage` with description `Stage`, and name `Production` with description `Production`. Each default environment SHALL have a unique UUID identifier and ISO-8601 UTC `createdAt` and `updatedAt` timestamps.
+
+#### Scenario: Default environments are returned on a fresh system
+- **WHEN** a client lists environments on a freshly initialized system
+- **THEN** the response is 200 with exactly four environments ordered by name: `Dev` (description `Development`), `Production` (description `Production`), `Stage` (description `Stage`), and `Test` (description `Test`)
+
+#### Scenario: Seeded names reserve uniqueness
+- **WHEN** a client attempts to create an environment with name `Dev` on a freshly initialized system
+- **THEN** the response is 409 `application/problem+json` and the environment with name `Dev` and description `Development` still exists unchanged
+
+### Requirement: List environments
+The system SHALL return all environments on `GET /api/v1/environments` as a JSON array ordered ascending by `name`. Each environment SHALL contain `id` (UUID), `name`, `description` (nullable), `createdAt`, and `updatedAt` (ISO-8601 UTC timestamps).
+
+#### Scenario: Environments are listed ordered by name
+- **WHEN** a client sends `GET /api/v1/environments` and environments named `Stage` and `Dev` exist
+- **THEN** the response is 200 with a JSON array where `Dev` appears before `Stage`, and every element has a UUID `id`, `name`, nullable `description`, and ISO-8601 UTC `createdAt` and `updatedAt`
+
+#### Scenario: Listing returns an empty array when no environments exist
+- **WHEN** a client sends `GET /api/v1/environments` and no environments exist
+- **THEN** the response is 200 with an empty JSON array `[]`
+
+### Requirement: Create an environment
+The system SHALL create an environment on `POST /api/v1/environments` from a JSON body with required `name` and optional nullable `description`. On success the response SHALL be 201 with the created `Environment` body, a `Location` header identifying the created resource, and an `ETag` header with value `"1"`.
+
+#### Scenario: Create an environment with name and description
+- **WHEN** a client sends `POST /api/v1/environments` with body `{"name":"QA","description":"Quality assurance"}`
+- **THEN** the response is 201, the body has a UUID `id`, `name` `QA`, `description` `Quality assurance`, equal ISO-8601 UTC `createdAt` and `updatedAt`, the `Location` header ends with `/api/v1/environments/{id}`, and the `ETag` header is `"1"`
+
+#### Scenario: Create an environment with only a name
+- **WHEN** a client sends `POST /api/v1/environments` with body `{"name":"QA"}`
+- **THEN** the response is 201 and the returned `description` is `null`
+
+#### Scenario: Create rejects a duplicate name
+- **WHEN** an environment named `Stage` exists and a client sends `POST /api/v1/environments` with body `{"name":"Stage"}`
+- **THEN** the response is 409 `application/problem+json` and no new environment is created
+
+#### Scenario: Name uniqueness is case-sensitive and names are stored as submitted
+- **WHEN** an environment named `Dev` exists and a client sends `POST /api/v1/environments` with body `{"name":" dev "}`
+- **THEN** the response is 201 and the returned `name` is exactly ` dev ` without trimming or case change
+
+#### Scenario: Concurrent creation of the same name yields one success and one conflict
+- **WHEN** two clients concurrently send `POST /api/v1/environments` with the same name `Canary`
+- **THEN** exactly one request returns 201 and the other returns 409 `application/problem+json`, leaving exactly one environment named `Canary`
+
+### Requirement: Retrieve an environment
+The system SHALL return a single environment on `GET /api/v1/environments/{environmentId}` with status 200, the `Environment` body, and the current `ETag` header. If no environment exists for the identifier, the system SHALL return 404.
+
+#### Scenario: Retrieve an existing environment
+- **WHEN** a client sends `GET /api/v1/environments/{environmentId}` for an existing environment
+- **THEN** the response is 200 with `id` equal to `{environmentId}`, the stored `name`, nullable `description`, ISO-8601 UTC `createdAt` and `updatedAt`, and an `ETag` header equal to the quoted current version
+
+#### Scenario: Retrieve an unknown environment returns not found
+- **WHEN** a client sends `GET /api/v1/environments/{environmentId}` for an identifier that does not exist
+- **THEN** the response is 404 `application/problem+json`
+
+### Requirement: Update an environment
+The system SHALL replace an environment's `name` and `description` on `PUT /api/v1/environments/{environmentId}`. On success the response SHALL be 200 with the updated `Environment` body and an `ETag` header reflecting the incremented version; `createdAt` SHALL remain unchanged and `updatedAt` SHALL be updated. Uniqueness SHALL be enforced against all other environments and SHALL exclude the environment being updated.
+
+#### Scenario: Update replaces name and description
+- **WHEN** a client sends `PUT /api/v1/environments/{environmentId}` with body `{"name":"Production","description":"Live environment serving end users"}` for an existing environment
+- **THEN** the response is 200 with `name` `Production`, `description` `Live environment serving end users`, `createdAt` unchanged, `updatedAt` not earlier than the pre-update value, and `ETag` equal to `"2"` when the prior `ETag` was `"1"`
+
+#### Scenario: Update may keep the environment's own name
+- **WHEN** a client sends `PUT /api/v1/environments/{environmentId}` with the environment's current name and a new description
+- **THEN** the response is 200 with the new description and the `ETag` version incremented by one
+
+#### Scenario: Update omitting description clears the description
+- **WHEN** an environment has description `Old` and a client sends `PUT /api/v1/environments/{environmentId}` with body `{"name":"Stage"}`
+- **THEN** the response is 200 and the returned `description` is `null`
+
+#### Scenario: Update rejects a name used by another environment
+- **WHEN** an environment named `Production` exists and a client sends `PUT /api/v1/environments/{environmentId}` renaming a different environment to `Production`
+- **THEN** the response is 409 `application/problem+json` and the target environment's previous name and description remain unchanged
+
+#### Scenario: Update of an unknown environment returns not found
+- **WHEN** a client sends `PUT /api/v1/environments/{environmentId}` with a valid body for an identifier that does not exist
+- **THEN** the response is 404 `application/problem+json`
+
+### Requirement: Delete an environment
+The system SHALL delete an environment on `DELETE /api/v1/environments/{environmentId}` and respond with status 204 and an empty body. If no environment exists for the identifier, the system SHALL return 404.
+
+#### Scenario: Delete an existing environment
+- **WHEN** a client sends `DELETE /api/v1/environments/{environmentId}` for an existing environment
+- **THEN** the response is 204 with an empty body and a subsequent `GET /api/v1/environments/{environmentId}` returns 404 `application/problem+json`
+
+#### Scenario: Delete of an unknown environment returns not found
+- **WHEN** a client sends `DELETE /api/v1/environments/{environmentId}` for an identifier that does not exist
+- **THEN** the response is 404 `application/problem+json`
+
+### Requirement: Environment field validation
+The system SHALL validate create and update payloads: `name` is required, SHALL be between 1 and 36 characters, SHALL NOT be empty or whitespace-only, and SHALL be stored exactly as submitted; `description` is optional, nullable, and SHALL be at most 500 characters. Valid boundary values SHALL be accepted.
+
+#### Scenario: Boundary lengths are accepted
+- **WHEN** a client sends `POST /api/v1/environments` with a 36-character `name` and a 500-character `description`
+- **THEN** the response is 201 and the returned `name` and `description` match the submitted values exactly
+
+#### Scenario: Missing or empty name is rejected
+- **WHEN** a client sends `POST /api/v1/environments` with body `{"name":""}` or body without `name`
+- **THEN** the response is 400 `application/problem+json` whose `errors` array contains an entry with `field` `name`, a non-empty `code`, and a non-empty `message`, and no environment is created
+
+#### Scenario: Whitespace-only name is rejected
+- **WHEN** a client sends `POST /api/v1/environments` with body `{"name":"   "}`
+- **THEN** the response is 400 `application/problem+json` whose `errors` array contains an entry with `field` `name`
+
+#### Scenario: Name longer than 36 characters is rejected
+- **WHEN** a client sends `POST /api/v1/environments` with a 37-character `name`
+- **THEN** the response is 400 `application/problem+json` whose `errors` array contains an entry with `field` `name`
+
+#### Scenario: Description longer than 500 characters is rejected
+- **WHEN** a client sends `POST /api/v1/environments` with a 501-character `description`
+- **THEN** the response is 400 `application/problem+json` whose `errors` array contains an entry with `field` `description`
+
+#### Scenario: Non-blank name whitespace is preserved exactly
+- **WHEN** a client sends `POST /api/v1/environments` with body `{"name":" Stage "}`
+- **THEN** the response is 201 and the returned `name` is exactly ` Stage ` (leading and trailing spaces preserved)
+
+### Requirement: Malformed request handling
+The system SHALL reject malformed requests with status 400 and an RFC 7807 `application/problem+json` body: invalid UUID in the path identifier, malformed JSON body, unknown JSON properties, and unsupported content type. Unknown or unreadable fields SHALL be reported as an entry in the problem details `errors` array.
+
+#### Scenario: Valid request containing only allowed fields is accepted
+- **WHEN** a client sends `POST /api/v1/environments` with `Content-Type: application/json` and body `{"name":"Canary","description":"Canary testing"}`
+- **THEN** the response is 201
+
+#### Scenario: Malformed JSON body is rejected
+- **WHEN** a client sends `POST /api/v1/environments` with `Content-Type: application/json` and a syntactically invalid JSON body
+- **THEN** the response is 400 with `Content-Type: application/problem+json` and a body containing `title`, `status` equal to `400`, `detail`, and `instance`
+
+#### Scenario: Unknown JSON property is rejected
+- **WHEN** a client sends `POST /api/v1/environments` with body `{"name":"QA","color":"blue"}`
+- **THEN** the response is 400 `application/problem+json` whose `errors` array contains an entry with `field` `color`, a non-empty `code`, and a non-empty `message`
+
+#### Scenario: Unsupported content type is rejected
+- **WHEN** a client sends `POST /api/v1/environments` with `Content-Type: text/plain` and body `name=QA`
+- **THEN** the response is 400 `application/problem+json`
+
+#### Scenario: Invalid UUID in the path is rejected
+- **WHEN** a client sends `GET /api/v1/environments/not-a-uuid`
+- **THEN** the response is 400 `application/problem+json` with `status` equal to `400`
+
+### Requirement: Optimistic concurrency with ETag and If-Match
+The system SHALL maintain a monotonically incremented numeric version per environment, exposed as a quoted-decimal `ETag` header and omitted from the JSON body. Updates and deletes SHALL accept optional `If-Match`, proceed when it is omitted or matches the current ETag, and return 412 without changing state otherwise. An update without `If-Match` that still conflicts after 10 retries SHALL return 409 without applying the change.
+
+#### Scenario: Create starts at version one and body has no version field
+- **WHEN** a client creates an environment
+- **THEN** the response `ETag` header is `"1"` and the JSON body contains exactly the properties `id`, `name`, `description`, `createdAt`, and `updatedAt`
+
+#### Scenario: Update with matching If-Match succeeds and increments the version
+- **WHEN** an environment has `ETag` `"1"` and a client sends `PUT /api/v1/environments/{environmentId}` with `If-Match: "1"` and a valid body
+- **THEN** the response is 200 and the `ETag` header is `"2"`
+
+#### Scenario: Update with stale If-Match is rejected
+- **WHEN** an environment has `ETag` `"2"` and a client sends `PUT /api/v1/environments/{environmentId}` with `If-Match: "1"` and a valid body
+- **THEN** the response is 412 `application/problem+json` and the environment's name, description, and `ETag` remain unchanged
+
+#### Scenario: Update without If-Match proceeds
+- **WHEN** an environment exists and a client sends `PUT /api/v1/environments/{environmentId}` without an `If-Match` header and a valid body
+- **THEN** the response is 200 and the `ETag` version is incremented by one
+
+#### Scenario: Update without If-Match gives up after repeated concurrent changes
+- **WHEN** a client sends `PUT /api/v1/environments/{environmentId}` without an `If-Match` header and a valid body, and concurrent changes to that environment defeat the initial attempt and all 10 retries
+- **THEN** the response is 409 `application/problem+json` with `title` `Concurrent update conflict` and a `detail` asking the client to retry, and the request's `name` and `description` are not applied
+
+#### Scenario: Delete with matching If-Match succeeds
+- **WHEN** an environment has `ETag` `"1"` and a client sends `DELETE /api/v1/environments/{environmentId}` with `If-Match: "1"`
+- **THEN** the response is 204 and the environment no longer exists
+
+#### Scenario: Delete with stale If-Match is rejected
+- **WHEN** an environment has `ETag` `"2"` and a client sends `DELETE /api/v1/environments/{environmentId}` with `If-Match: "1"`
+- **THEN** the response is 412 `application/problem+json` and the environment still exists
+
+### Requirement: Error responses follow RFC 7807 problem details
+All 4xx error responses SHALL use `Content-Type: application/problem+json` and SHALL contain `title`, `status`, `detail`, and `instance`. Validation errors SHALL include an `errors` array of entries with `field`, `code`, and `message`. Error responses SHALL NOT expose stack traces or internal exception details.
+
+#### Scenario: Validation error returns field error entries
+- **WHEN** a client sends a create or update request whose body fails validation
+- **THEN** the response has `Content-Type: application/problem+json`, `status` `400`, and an `errors` array whose entries each contain `field`, `code`, and `message`
+
+#### Scenario: Not-found error returns problem details without stack trace
+- **WHEN** a client sends `GET /api/v1/environments/{environmentId}` for an unknown UUID
+- **THEN** the response has `Content-Type: application/problem+json`, `status` `404`, `instance` equal to the request path, no `stackTrace` or `trace` properties, and `detail` free of exception class names
+
+### Requirement: Unauthenticated access to the Environment API
+The Environment API SHALL process requests without requiring authentication or authorization credentials; the capability does not define roles, tokens, or access restrictions.
+
+#### Scenario: Read without credentials succeeds
+- **WHEN** a client sends `GET /api/v1/environments` without an `Authorization` header
+- **THEN** the response is 200 and not 401 or 403
+
+#### Scenario: Write without credentials succeeds
+- **WHEN** a client sends `POST /api/v1/environments` with a valid body and without an `Authorization` header
+- **THEN** the response is 201 and not 401 or 403
