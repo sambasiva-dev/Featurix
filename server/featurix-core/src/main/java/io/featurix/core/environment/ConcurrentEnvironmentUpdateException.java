@@ -1,4 +1,6 @@
-package io.featurix.environment;
+package io.featurix.core.environment;
+
+import io.featurix.core.exception.FeaturixDomainException;
 
 import java.util.UUID;
 

@@ -1,8 +1,10 @@
 package io.featurix.environment.repository;
 
+import java.util.Collection;
 import java.util.UUID;
 
 import io.featurix.environment.entity.EnvironmentEntity;
+import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -37,4 +39,15 @@ public interface EnvironmentRepository extends ReactiveCrudRepository<Environmen
      * @return number of deleted rows
      */
     Mono<Long> deleteByIdAndVersion(UUID id, long version);
+
+    /**
+     * Locks the environment rows with these identifiers until the surrounding transaction ends. A concurrent delete
+     * of one of them waits, and a concurrent delete that already committed is not returned. Rows come back in
+     * identifier order, which gives every writer the same lock order.
+     *
+     * @param ids environment identifiers
+     * @return locked rows that exist
+     */
+    @Query("SELECT * FROM environments WHERE id IN (:ids) ORDER BY id FOR KEY SHARE")
+    Flux<EnvironmentEntity> lockAllByIdIn(Collection<UUID> ids);
 }

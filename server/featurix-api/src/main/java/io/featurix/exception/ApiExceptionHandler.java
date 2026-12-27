@@ -1,26 +1,22 @@
 package io.featurix.exception;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
-import io.featurix.environment.ConcurrentEnvironmentUpdateException;
-import io.featurix.environment.DuplicateEnvironmentNameException;
-import io.featurix.environment.EnvironmentNotFoundException;
-import io.featurix.environment.PreconditionFailedException;
-import org.jspecify.annotations.Nullable;
+import io.featurix.core.exception.PreconditionFailedException;
+import io.featurix.core.environment.ConcurrentEnvironmentUpdateException;
+import io.featurix.core.environment.DuplicateEnvironmentNameException;
+import io.featurix.core.environment.EnvironmentInUseException;
+import io.featurix.core.environment.EnvironmentNotFoundException;
+import io.featurix.core.workflow.ConcurrentWorkflowUpdateException;
+import io.featurix.core.workflow.DuplicateWorkflowNameException;
+import io.featurix.core.workflow.InvalidWorkflowSequenceException;
+import io.featurix.core.workflow.WorkflowNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.TypeMismatchException;
-import org.springframework.context.MessageSourceResolvable;
-import org.springframework.core.MethodParameter;
 import org.springframework.core.codec.DecodingException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.BindingResult;
-import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.support.WebExchangeBindException;
@@ -29,18 +25,19 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.ServerWebInputException;
 import org.springframework.web.server.UnsupportedMediaTypeStatusException;
-import tools.jackson.databind.exc.MismatchedInputException;
-import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 /**
- * Reusable RFC 7807 exception handling for Featurix WebFlux APIs. Every error response uses
- * {@code application/problem+json} with fixed titles, details, and field error codes; internal
- * exception details and stack traces are never exposed.
+ * Maps every error the API raises to an RFC 7807 {@code application/problem+json} response. The field-level rules live
+ * in {@link FieldErrors} and {@link InputErrors}; this class only chooses the response. Internal exception details and
+ * stack traces are never exposed.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    private static final String ENVIRONMENT = "environment";
+    private static final String WORKFLOW = "workflow";
 
     /**
      * Maps Bean Validation failures on a request body to a 400 problem with field errors.
@@ -52,8 +49,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler(WebExchangeBindException.class)
     public ResponseEntity<ProblemDetail> handleValidation(WebExchangeBindException exception,
             ServerWebExchange exchange) {
-        List<FieldError> errors = mapFieldErrors(exception.getBindingResult());
-        return problemResponse(ProblemFactory.validationFailed(exchange, errors));
+        return problemResponse(ProblemFactory.validationFailed(exchange,
+                FieldErrors.fromBinding(exception.getBindingResult())));
     }
 
     /**
@@ -66,27 +63,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ResponseEntity<ProblemDetail> handleMethodValidation(HandlerMethodValidationException exception,
             ServerWebExchange exchange) {
-        Map<String, FieldError> byField = new LinkedHashMap<>();
-        for (ParameterValidationResult result : exception.getParameterValidationResults()) {
-            String field = parameterName(result.getMethodParameter());
-            for (MessageSourceResolvable error : result.getResolvableErrors()) {
-                if (error instanceof org.springframework.validation.FieldError springError) {
-                    mergeError(byField, mapConstraintViolation(springError.getField(), springError.getCode(),
-                            springError.getCodes()));
-                } else {
-                    mergeError(byField, mapConstraintViolation(field, firstCode(error.getCodes()), error.getCodes()));
-                }
-            }
-        }
-        for (MessageSourceResolvable error : exception.getCrossParameterValidationResults()) {
-            mergeError(byField,
-                    mapConstraintViolation("request", firstCode(error.getCodes()), error.getCodes()));
-        }
-        return problemResponse(ProblemFactory.validationFailed(exchange, List.copyOf(byField.values())));
+        return problemResponse(ProblemFactory.validationFailed(exchange,
+                FieldErrors.fromMethodValidation(exception)));
     }
 
     /**
-     * Maps unreadable, malformed, unknown-property, or invalid-path-variable requests to a 400 problem.
+     * Maps unreadable, malformed or invalid-path-variable requests to a 400 problem, naming the field when one can be
+     * pinned down.
      *
      * @param exception server input exception
      * @param exchange current exchange providing the request instance path
@@ -95,7 +78,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ServerWebInputException.class)
     public ResponseEntity<ProblemDetail> handleServerWebInput(ServerWebInputException exception,
             ServerWebExchange exchange) {
-        return problemResponse(unreadableInputProblem(exception, exchange));
+        return problemResponse(unreadableInput(exception, exchange));
     }
 
     /**
@@ -107,11 +90,11 @@ public class ApiExceptionHandler {
      */
     @ExceptionHandler(DecodingException.class)
     public ResponseEntity<ProblemDetail> handleDecoding(DecodingException exception, ServerWebExchange exchange) {
-        return problemResponse(unreadableInputProblem(exception, exchange));
+        return problemResponse(unreadableInput(exception, exchange));
     }
 
     /**
-     * Maps unsupported request media types to 400 as required by the Environment API contract.
+     * Maps unsupported request media types to a 400 problem, as the API contract requires.
      *
      * @param exception unsupported media type exception
      * @param exchange current exchange providing the request instance path
@@ -133,7 +116,34 @@ public class ApiExceptionHandler {
     @ExceptionHandler(EnvironmentNotFoundException.class)
     public ResponseEntity<ProblemDetail> handleNotFound(EnvironmentNotFoundException exception,
             ServerWebExchange exchange) {
-        return problemResponse(ProblemFactory.notFound(exchange));
+        return problemResponse(ProblemFactory.notFound(exchange, ENVIRONMENT));
+    }
+
+    /**
+     * Maps an unknown workflow to a 404 problem.
+     *
+     * @param exception workflow not found exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(WorkflowNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleWorkflowNotFound(WorkflowNotFoundException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, WORKFLOW));
+    }
+
+    /**
+     * Maps a workflow sequence that repeats an environment or names an unknown one to a 400 problem.
+     *
+     * @param exception invalid sequence exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(InvalidWorkflowSequenceException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidSequence(InvalidWorkflowSequenceException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.validationFailed(exchange,
+                FieldErrors.fromSequence(exception.issues())));
     }
 
     /**
@@ -146,11 +156,37 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DuplicateEnvironmentNameException.class)
     public ResponseEntity<ProblemDetail> handleDuplicateName(DuplicateEnvironmentNameException exception,
             ServerWebExchange exchange) {
-        return problemResponse(ProblemFactory.duplicateName(exchange));
+        return problemResponse(ProblemFactory.nameConflict(exchange, ENVIRONMENT));
     }
 
     /**
-     * Maps an update that kept losing to concurrent changes to a 409 problem the client may retry.
+     * Maps an environment still used by workflows to a 409 problem naming those workflows.
+     *
+     * @param exception environment in use exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(EnvironmentInUseException.class)
+    public ResponseEntity<ProblemDetail> handleEnvironmentInUse(EnvironmentInUseException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.environmentInUse(exchange, exception.workflowNames()));
+    }
+
+    /**
+     * Maps a duplicate workflow name, ignoring case, to a 409 problem.
+     *
+     * @param exception duplicate workflow name exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(DuplicateWorkflowNameException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateWorkflowName(DuplicateWorkflowNameException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.nameConflict(exchange, WORKFLOW));
+    }
+
+    /**
+     * Maps an environment update or delete that kept losing to concurrent changes to a retryable 409 problem.
      *
      * @param exception concurrent update exception
      * @param exchange current exchange providing the request instance path
@@ -159,11 +195,24 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ConcurrentEnvironmentUpdateException.class)
     public ResponseEntity<ProblemDetail> handleConcurrentUpdate(ConcurrentEnvironmentUpdateException exception,
             ServerWebExchange exchange) {
-        return problemResponse(ProblemFactory.concurrentUpdate(exchange));
+        return problemResponse(ProblemFactory.concurrentUpdate(exchange, ENVIRONMENT));
     }
 
     /**
-     * Maps a failed {@code If-Match} precondition to a 412 problem.
+     * Maps a workflow update that kept losing to concurrent changes to a 409 problem the client may retry.
+     *
+     * @param exception concurrent workflow update exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(ConcurrentWorkflowUpdateException.class)
+    public ResponseEntity<ProblemDetail> handleConcurrentWorkflowUpdate(ConcurrentWorkflowUpdateException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.concurrentUpdate(exchange, WORKFLOW));
+    }
+
+    /**
+     * Maps a failed {@code If-Match} precondition to a 412 problem that names only the resource it concerned.
      *
      * @param exception precondition failed exception
      * @param exchange current exchange providing the request instance path
@@ -172,11 +221,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(PreconditionFailedException.class)
     public ResponseEntity<ProblemDetail> handlePreconditionFailed(PreconditionFailedException exception,
             ServerWebExchange exchange) {
-        return problemResponse(ProblemFactory.preconditionFailed(exchange));
+        return problemResponse(ProblemFactory.preconditionFailed(exchange, exception.resource()));
     }
 
     /**
-     * Preserves the status of other framework errors (for example unknown route or method not allowed).
+     * Preserves the status of other framework errors, such as an unknown route or a method that is not allowed.
      *
      * @param exception framework status exception
      * @param exchange current exchange providing the request instance path
@@ -193,7 +242,8 @@ public class ApiExceptionHandler {
     }
 
     /**
-     * Maps any unexpected failure to a generic 500 problem without exception details.
+     * Maps any unexpected failure to a generic 500 problem. The details are logged with the request identifier, never
+     * returned to the client.
      *
      * @param exception unexpected exception
      * @param exchange current exchange providing the request instance path
@@ -206,163 +256,12 @@ public class ApiExceptionHandler {
         return problemResponse(ProblemFactory.internalServerError(exchange));
     }
 
-    private static ProblemDetail unreadableInputProblem(Throwable exception, ServerWebExchange exchange) {
-        FieldError invalidUuid = invalidUuidError(exception);
-        if (invalidUuid != null) {
-            return ProblemFactory.validationFailed(exchange, List.of(invalidUuid));
+    private static ProblemDetail unreadableInput(Throwable exception, ServerWebExchange exchange) {
+        FieldError field = InputErrors.fieldErrorFor(exception);
+        if (field == null) {
+            return ProblemFactory.malformedRequest(exchange);
         }
-        UnrecognizedPropertyException unknownProperty = findCause(exception, UnrecognizedPropertyException.class);
-        if (unknownProperty != null) {
-            String field = unknownProperty.getPropertyName();
-            if (field == null || field.isBlank()) {
-                field = lastPathProperty(unknownProperty);
-            }
-            return ProblemFactory.validationFailed(exchange,
-                    List.of(new FieldError(field, "UNKNOWN_PROPERTY",
-                            "Property '" + field + "' is not allowed.")));
-        }
-        MismatchedInputException mismatchedInput = findCause(exception, MismatchedInputException.class);
-        if (mismatchedInput != null) {
-            String field = lastPathProperty(mismatchedInput);
-            return ProblemFactory.validationFailed(exchange,
-                    List.of(new FieldError(field, "INVALID_FORMAT",
-                            "The value provided for '" + field + "' is invalid.")));
-        }
-        return ProblemFactory.malformedRequest(exchange);
-    }
-
-    @Nullable
-    private static FieldError invalidUuidError(Throwable exception) {
-        ServerWebInputException serverInput = findCause(exception, ServerWebInputException.class);
-        if (serverInput == null) {
-            return null;
-        }
-        MethodParameter parameter = serverInput.getMethodParameter();
-        if (parameter == null || parameter.getParameterType() != UUID.class) {
-            return null;
-        }
-        String field = parameter.getParameterName();
-        if (field == null || field.isBlank()) {
-            TypeMismatchException mismatch = findCause(exception, TypeMismatchException.class);
-            field = mismatch != null ? mismatch.getPropertyName() : null;
-        }
-        if (field == null || field.isBlank()) {
-            field = "environmentId";
-        }
-        return new FieldError(field, "INVALID_UUID", "The environment identifier must be a valid UUID.");
-    }
-
-    private static List<FieldError> mapFieldErrors(BindingResult bindingResult) {
-        Map<String, FieldError> byField = new LinkedHashMap<>();
-        for (org.springframework.validation.FieldError springError : bindingResult.getFieldErrors()) {
-            mergeError(byField, mapConstraintViolation(springError.getField(), springError.getCode(),
-                    springError.getCodes()));
-        }
-        return List.copyOf(byField.values());
-    }
-
-    private static FieldError mapConstraintViolation(String field, @Nullable String code, @Nullable String[] codes) {
-        String safeField = field == null || field.isBlank() ? "request" : field;
-        if (hasConstraint(code, codes, "NotNull", "NotBlank", "NotEmpty")) {
-            String message = "name".equals(safeField) ? "Name is required."
-                    : "Field '" + safeField + "' is required.";
-            return new FieldError(safeField, "REQUIRED", message);
-        }
-        if (hasConstraint(code, codes, "Size", "Length")) {
-            if ("description".equals(safeField)) {
-                return new FieldError(safeField, "MAX_LENGTH", "Description must be at most 500 characters.");
-            }
-            return new FieldError(safeField, "INVALID_LENGTH", "Name must be between 1 and 36 characters.");
-        }
-        return new FieldError(safeField, "INVALID", "The value provided for '" + safeField + "' is invalid.");
-    }
-
-    private static void mergeError(Map<String, FieldError> byField, FieldError candidate) {
-        byField.merge(candidate.field(), candidate, (existing, replacement) -> {
-            if ("REQUIRED".equals(existing.code())) {
-                return existing;
-            }
-            if ("REQUIRED".equals(replacement.code())) {
-                return replacement;
-            }
-            return existing;
-        });
-    }
-
-    private static boolean hasConstraint(@Nullable String code, @Nullable String[] codes, String... constraints) {
-        for (String candidate : candidateCodes(code, codes)) {
-            for (String constraint : constraints) {
-                if (candidate.equals(constraint) || candidate.startsWith(constraint + ".")) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static List<String> candidateCodes(@Nullable String code, @Nullable String[] codes) {
-        java.util.ArrayList<String> candidates = new java.util.ArrayList<>();
-        if (code != null) {
-            candidates.add(code);
-        }
-        if (codes != null) {
-            for (String candidate : codes) {
-                if (candidate != null) {
-                    candidates.add(candidate);
-                }
-            }
-        }
-        return candidates;
-    }
-
-    @Nullable
-    private static String firstCode(@Nullable String[] codes) {
-        if (codes != null && codes.length > 0) {
-            return codes[0];
-        }
-        return null;
-    }
-
-    private static String parameterName(@Nullable MethodParameter parameter) {
-        if (parameter != null) {
-            String name = parameter.getParameterName();
-            if (name != null && !name.isBlank()) {
-                return name;
-            }
-            if (parameter.getParameterIndex() >= 0) {
-                return "arg" + parameter.getParameterIndex();
-            }
-        }
-        return "request";
-    }
-
-    private static String lastPathProperty(MismatchedInputException exception) {
-        List<tools.jackson.core.JacksonException.Reference> path = exception.getPath();
-        for (int index = path.size() - 1; index >= 0; index--) {
-            String propertyName = path.get(index).getPropertyName();
-            if (propertyName != null && !propertyName.isBlank()) {
-                return propertyName;
-            }
-        }
-        return "body";
-    }
-
-    @Nullable
-    private static <T extends Throwable> T findCause(@Nullable Throwable throwable, Class<T> type) {
-        Throwable current = throwable;
-        int depth = 0;
-        while (current != null && depth < 32) {
-            if (type.isInstance(current)) {
-                return type.cast(current);
-            }
-            Throwable cause = current.getCause();
-            if (cause == current) {
-                break;
-            }
-            current = cause;
-            depth++;
-        }
-        return null;
+        return ProblemFactory.validationFailed(exchange, List.of(field));
     }
 
     private static ResponseEntity<ProblemDetail> problemResponse(ProblemDetail problem) {

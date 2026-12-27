@@ -1,0 +1,110 @@
+databaseChangeLog:
+  # File number 002 is the second changelog file; changeset number 003 is the third changeset (001 creates
+  # environments, 002 seeds them). The difference is intentional.
+  - changeSet:
+      id: 003-create-workflows
+      author: featurix
+      changes:
+        - createTable:
+            tableName: workflows
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_workflows
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(35)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: Case-insensitive name uniqueness, ASCII names compared under the C collation.
+            sql: CREATE UNIQUE INDEX ux_workflows_name_lower ON workflows (lower(name COLLATE "C"))
+        - sql:
+            comment: The name rules the API enforces, repeated so the database refuses a bad name from any writer.
+            sql: |-
+              ALTER TABLE workflows ADD CONSTRAINT ck_workflows_name
+                CHECK (char_length(name) BETWEEN 5 AND 35 AND name ~ '^[A-Za-z0-9]([A-Za-z0-9 -]*[A-Za-z0-9])?$')
+        - sql:
+            comment: A description must contain at least one non-space character.
+            sql: |-
+              ALTER TABLE workflows ADD CONSTRAINT ck_workflows_description
+                CHECK (description ~ '[^[:space:]]')
+        - createTable:
+            tableName: workflow_steps
+            columns:
+              - column:
+                  name: workflow_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: position
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: environment_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: workflow_steps
+            columnNames: workflow_id, position
+            constraintName: pk_workflow_steps
+        - sql:
+            sql: ALTER TABLE workflow_steps ADD CONSTRAINT ck_workflow_steps_position CHECK (position >= 0)
+        - addUniqueConstraint:
+            tableName: workflow_steps
+            columnNames: workflow_id, environment_id
+            constraintName: uq_workflow_steps_environment
+        - addForeignKeyConstraint:
+            baseTableName: workflow_steps
+            baseColumnNames: workflow_id
+            constraintName: fk_workflow_steps_workflow
+            referencedTableName: workflows
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: workflow_steps
+            baseColumnNames: environment_id
+            constraintName: fk_workflow_steps_environment
+            referencedTableName: environments
+            referencedColumnNames: id
+            onDelete: NO ACTION
+        - createIndex:
+            tableName: workflow_steps
+            indexName: ix_workflow_steps_environment
+            columns:
+              - column:
+                  name: environment_id
+      rollback:
+        # Steps first: they reference workflows.
+        - dropTable:
+            tableName: workflow_steps
+        - dropTable:
+            tableName: workflows

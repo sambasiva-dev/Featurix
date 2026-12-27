@@ -2,23 +2,24 @@ package io.featurix.environment.service;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-import com.fasterxml.uuid.Generators;
-import com.fasterxml.uuid.NoArgGenerator;
-import io.featurix.environment.ConcurrentEnvironmentUpdateException;
-import io.featurix.environment.DuplicateEnvironmentNameException;
-import io.featurix.environment.Environment;
+import io.featurix.common.Identifiers;
+import io.featurix.core.exception.PreconditionFailedException;
+import io.featurix.common.Timestamps;
+import io.featurix.core.environment.ConcurrentEnvironmentUpdateException;
+import io.featurix.core.environment.DuplicateEnvironmentNameException;
+import io.featurix.core.environment.Environment;
+import io.featurix.core.environment.EnvironmentInUseException;
 import io.featurix.environment.EnvironmentMapper;
-import io.featurix.environment.EnvironmentNotFoundException;
-import io.featurix.environment.PreconditionFailedException;
+import io.featurix.core.environment.EnvironmentNotFoundException;
 import io.featurix.environment.entity.EnvironmentEntity;
 import io.featurix.environment.model.EnvironmentRequest;
 import io.featurix.environment.model.EnvironmentResponse;
 import io.featurix.environment.repository.EnvironmentRepository;
+import io.featurix.http.IfMatchHeader;
+import io.featurix.workflow.repository.WorkflowStepForeignKey;
+import io.featurix.workflow.service.WorkflowService;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -33,16 +34,16 @@ import reactor.util.retry.Retry;
 @Service
 public final class EnvironmentService {
 
-    private static final Pattern IF_MATCH_PATTERN = Pattern.compile("^\"([0-9]+)\"$");
-
-    /** Time-ordered UUIDv7 identifiers; thread-safe and increasing within this instance. */
-    private static final NoArgGenerator ID_GENERATOR = Generators.timeBasedEpochGenerator();
+    /** Resource label used in precondition errors. */
+    private static final String RESOURCE = "environment";
 
     private static final int MAX_UPDATE_RETRIES = 10;
+    private static final int MAX_DELETE_RETRIES = 10;
 
     private final EnvironmentRepository environmentRepository;
     private final Clock clock;
     private final EnvironmentMapper environmentMapper;
+    private final WorkflowService workflowService;
 
     /**
      * Creates the service.
@@ -50,12 +51,14 @@ public final class EnvironmentService {
      * @param environmentRepository reactive environment repository
      * @param clock clock used for create and update timestamps
      * @param environmentMapper mapper between rows, domain records, and responses
+     * @param workflowService workflow use cases, asked which workflows still use an environment before it is deleted
      */
     public EnvironmentService(EnvironmentRepository environmentRepository, Clock clock,
-            EnvironmentMapper environmentMapper) {
+            EnvironmentMapper environmentMapper, WorkflowService workflowService) {
         this.environmentRepository = environmentRepository;
         this.clock = clock;
         this.environmentMapper = environmentMapper;
+        this.workflowService = workflowService;
     }
 
     /**
@@ -75,10 +78,10 @@ public final class EnvironmentService {
      */
     public Mono<Environment> create(EnvironmentRequest request) {
         return Mono.defer(() -> {
-            Instant now = now();
+            Instant now = Timestamps.nowMicros(clock);
             // Version zero marks the entity as new; it is stored as version one.
             EnvironmentEntity entity = new EnvironmentEntity(
-                    ID_GENERATOR.generate(), request.name(), request.description(), now, now, 0L);
+                    Identifiers.newId(), request.name(), request.description(), now, now, 0L);
             return save(entity);
         });
     }
@@ -104,13 +107,14 @@ public final class EnvironmentService {
      */
     public Mono<Environment> update(UUID environmentId, EnvironmentRequest request, @Nullable String ifMatch) {
         return Mono.defer(() -> {
-            Long expectedVersion = parseIfMatch(ifMatch);
+            Long expectedVersion = IfMatchHeader.parseVersion(ifMatch, () -> new PreconditionFailedException(RESOURCE));
+            // Deferred so every retry re-reads the row; the read must happen again on each attempt.
             Mono<Environment> attempt = Mono.defer(() -> find(environmentId)).flatMap(current -> {
                 if (expectedVersion != null && expectedVersion != current.version()) {
-                    return Mono.error(new PreconditionFailedException());
+                    return Mono.error(new PreconditionFailedException(RESOURCE));
                 }
                 return save(new EnvironmentEntity(environmentId, request.name(), request.description(),
-                        current.createdAt(), now(), current.version()));
+                        current.createdAt(), Timestamps.nowMicros(clock), current.version()));
             });
             if (expectedVersion == null) {
                 return attempt.retryWhen(Retry.max(MAX_UPDATE_RETRIES)
@@ -132,14 +136,50 @@ public final class EnvironmentService {
      */
     public Mono<Void> delete(UUID environmentId, @Nullable String ifMatch) {
         return Mono.defer(() -> {
-            Long expectedVersion = parseIfMatch(ifMatch);
-            Mono<Long> deletion = expectedVersion == null
-                    ? environmentRepository.removeById(environmentId)
-                    : environmentRepository.deleteByIdAndVersion(environmentId, expectedVersion);
-            return deletion.flatMap(deletedRows -> deletedRows > 0
-                    ? Mono.<Void>empty()
-                    : missingEnvironment(environmentId));
+            Long expectedVersion = IfMatchHeader.parseVersion(ifMatch, () -> new PreconditionFailedException(RESOURCE));
+            return deleteOnce(environmentId, expectedVersion)
+                    .retryWhen(Retry.max(MAX_DELETE_RETRIES)
+                            .filter(ReleasedDuringDelete.class::isInstance)
+                            .onRetryExhaustedThrow((spec, signal) ->
+                                    new ConcurrentEnvironmentUpdateException(environmentId, signal.failure())));
         });
+    }
+
+    /**
+     * One delete statement. The foreign key from workflow steps makes a delete of an in-use environment fail; the
+     * failure is then translated into the workflow names that block it. A zero-row delete is a missing environment
+     * or a stale version.
+     */
+    private Mono<Void> deleteOnce(UUID environmentId, @Nullable Long expectedVersion) {
+        Mono<Long> deletion = expectedVersion == null
+                ? environmentRepository.removeById(environmentId)
+                : environmentRepository.deleteByIdAndVersion(environmentId, expectedVersion);
+        return deletion
+                .onErrorResume(WorkflowStepForeignKey::isViolatedBy, exception -> usedByWorkflows(environmentId))
+                .flatMap(deletedRows -> deletedRows > 0
+                        ? Mono.<Void>empty()
+                        : missingEnvironment(environmentId));
+    }
+
+    /**
+     * Names the workflows that block the delete. When none is found, the environment was released between the failed
+     * delete and this lookup, so the delete is repeated.
+     */
+    private Mono<Long> usedByWorkflows(UUID environmentId) {
+        return workflowService.namesUsingEnvironment(environmentId)
+                .flatMap(names -> names.isEmpty()
+                        ? Mono.<Long>error(new ReleasedDuringDelete())
+                        : Mono.<Long>error(new EnvironmentInUseException(environmentId, names)));
+    }
+
+    /** Internal signal: a delete was refused but no workflow using the environment could be found. */
+    private static final class ReleasedDuringDelete extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        ReleasedDuringDelete() {
+            super("environment was released during delete");
+        }
     }
 
     private Mono<EnvironmentEntity> find(UUID environmentId) {
@@ -154,31 +194,10 @@ public final class EnvironmentService {
                 .map(environmentMapper::toDomain);
     }
 
-    /** Current time at the database's microsecond precision, so responses match later reads. */
-    private Instant now() {
-        return clock.instant().truncatedTo(ChronoUnit.MICROS);
-    }
-
     private <T> Mono<T> missingEnvironment(UUID environmentId) {
         return environmentRepository.existsById(environmentId)
                 .flatMap(exists -> exists
-                        ? Mono.<T>error(new PreconditionFailedException())
+                        ? Mono.<T>error(new PreconditionFailedException(RESOURCE))
                         : Mono.<T>error(new EnvironmentNotFoundException(environmentId)));
-    }
-
-    @Nullable
-    private static Long parseIfMatch(@Nullable String ifMatch) {
-        if (ifMatch == null) {
-            return null;
-        }
-        Matcher matcher = IF_MATCH_PATTERN.matcher(ifMatch);
-        if (!matcher.matches()) {
-            throw new PreconditionFailedException();
-        }
-        try {
-            return Long.parseLong(matcher.group(1));
-        } catch (NumberFormatException exception) {
-            throw new PreconditionFailedException();
-        }
     }
 }

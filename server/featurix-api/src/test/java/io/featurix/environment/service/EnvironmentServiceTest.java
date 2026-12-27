@@ -17,16 +17,17 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
-import io.featurix.environment.ConcurrentEnvironmentUpdateException;
-import io.featurix.environment.DuplicateEnvironmentNameException;
-import io.featurix.environment.Environment;
+import io.featurix.core.environment.ConcurrentEnvironmentUpdateException;
+import io.featurix.core.environment.DuplicateEnvironmentNameException;
+import io.featurix.core.environment.Environment;
 import io.featurix.environment.EnvironmentMapperImpl;
-import io.featurix.environment.EnvironmentNotFoundException;
-import io.featurix.environment.PreconditionFailedException;
+import io.featurix.core.environment.EnvironmentNotFoundException;
+import io.featurix.core.exception.PreconditionFailedException;
 import io.featurix.environment.entity.EnvironmentEntity;
 import io.featurix.environment.model.EnvironmentRequest;
 import io.featurix.environment.model.EnvironmentResponse;
 import io.featurix.environment.repository.EnvironmentRepository;
+import io.featurix.workflow.service.WorkflowService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,11 +55,14 @@ class EnvironmentServiceTest {
     @Mock
     private Clock clock;
 
+    @Mock
+    private WorkflowService workflowService;
+
     private EnvironmentService service;
 
     @BeforeEach
     void setUp() {
-        service = new EnvironmentService(repository, clock, new EnvironmentMapperImpl());
+        service = new EnvironmentService(repository, clock, new EnvironmentMapperImpl(), workflowService);
     }
 
     @Test

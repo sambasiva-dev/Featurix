@@ -8,6 +8,7 @@ import io.featurix.environment.model.EnvironmentResponse;
 import io.featurix.environment.service.EnvironmentService;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
+import io.featurix.http.ETag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -65,7 +66,7 @@ public class EnvironmentController {
     public Mono<ResponseEntity<EnvironmentResponse>> create(@Valid @RequestBody EnvironmentRequest request) {
         return environmentService.create(request)
                 .map(created -> ResponseEntity.created(URI.create(RESOURCE_PATH + created.id()))
-                        .header(HttpHeaders.ETAG, quoteVersion(created.version()))
+                        .header(HttpHeaders.ETAG, ETag.of(created.version()))
                         .body(environmentMapper.toResponse(created)));
     }
 
@@ -79,7 +80,7 @@ public class EnvironmentController {
     public Mono<ResponseEntity<EnvironmentResponse>> get(@PathVariable UUID environmentId) {
         return environmentService.get(environmentId)
                 .map(environment -> ResponseEntity.ok()
-                        .header(HttpHeaders.ETAG, quoteVersion(environment.version()))
+                        .header(HttpHeaders.ETAG, ETag.of(environment.version()))
                         .body(environmentMapper.toResponse(environment)));
     }
 
@@ -98,7 +99,7 @@ public class EnvironmentController {
             @Valid @RequestBody EnvironmentRequest request) {
         return environmentService.update(environmentId, request, ifMatch)
                 .map(updated -> ResponseEntity.ok()
-                        .header(HttpHeaders.ETAG, quoteVersion(updated.version()))
+                        .header(HttpHeaders.ETAG, ETag.of(updated.version()))
                         .body(environmentMapper.toResponse(updated)));
     }
 
@@ -115,9 +116,5 @@ public class EnvironmentController {
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         return environmentService.delete(environmentId, ifMatch)
                 .thenReturn(ResponseEntity.noContent().build());
-    }
-
-    private static String quoteVersion(long version) {
-        return "\"" + version + "\"";
     }
 }
