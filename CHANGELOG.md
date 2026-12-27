@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub issue and pull request templates.
 - OpenAPI 3.0 specification for the Environments API (`docs/api/featurix.openapi.yaml`).
 - OpenSpec SDLC workflow setup with project configuration, engineering standards, agent roles, and living specification/design ledgers.
+- Environment CRUD REST API under `/api/v1/environments` to create, list, read, update, and delete environments, with validation, unique case-sensitive names, and RFC 7807 error responses.
+- Optimistic concurrency for environments: responses carry an `ETag`, and updates and deletes accept an optional `If-Match` header (`412` when stale).
+- PostgreSQL persistence with a Liquibase migration that seeds the `Dev`, `Test`, `Stage`, and `Production` environments.
+- Maven multi-module build (`featurix-core`, `featurix-persistence`, `featurix-api`) with a Maven wrapper and unit and integration tests.
 
 ### Changed
 

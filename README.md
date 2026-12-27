@@ -93,29 +93,35 @@ npm install -g @fission-ai/openspec@latest
 ```
 
 
-### OpenSpec Workflow
+### Preferred Way of Writing Code
 
-The full SDD lifecycle is supported:
+Write code through OpenSpec, in this order: **explore → propose → apply → archive**. Do not write, modify, or delete application code without an OpenSpec change proposal.
 
-```
-proposal → specs → design → test-plan → tasks → apply → post-apply → archive
-```
-
-Each phase is documented and can be invoked via the OpenSpec CLI or opencode tools.
-
-### opencode Session Usage
-
-For isolated change development, use opencode sessions:
+Start OpenCode from the repository root:
 
 ```bash
-# Create a new session for a change
-opencode session create my-feature-change
-
-# Work in the session, then end when done
-opencode session end
+opencode
 ```
 
-Decisions made in opencode sessions are persisted to the change artifacts and `openspec/config.yaml`, ensuring they reach all subagents.
+Then run these commands inside the OpenCode session:
+
+| Step | Command | What it does |
+|---|---|---|
+| 1. Explore | `/openspec-explore <idea or problem>` | Think through the idea, investigate the codebase, and clarify requirements |
+| 2. Propose | `/openspec-propose <change-name or description>` | Create the change and its planning artifacts (proposal, specs, design, test plan, tasks). Review them before moving on |
+| 3. Apply | `/openspec-apply-change <change-name>` | Implement the tasks, then produce the post-apply artifacts listed in the proposal's `## Artifact Plan` |
+| 4. Archive | `/openspec-archive-change <change-name>` | Update `CHANGELOG.md`, then finalize and archive the completed change |
+
+For example:
+
+```
+/openspec-explore how should percentage rollout work?
+/openspec-propose add-percentage-rollout
+/openspec-apply-change add-percentage-rollout
+/openspec-archive-change add-percentage-rollout
+```
+
+Record decisions made during a session in the change artifacts or `openspec/config.yaml`, because subagents cannot see the conversation.
 
 ### Change Artifacts
 
@@ -128,14 +134,16 @@ Each change produces the following artifacts (per the proposal's `## Artifact Pl
 - **e2e-test** — End-to-end test suite (Playwright)
 - **performance-test** — Performance test suite (k6)
 - **cost-report** — Token usage and cost tracking
-- **final-code-review** — Production-readiness audit (review depth dependent)
+- **final-code-review** — Production-readiness audit (review depth dependent; currently disabled, see [AGENT.md](AGENT.md))
 
 ### Getting Help
 
 - Review [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines
 - Check [openspec/standards.md](openspec/standards.md) for engineering standards
 - Read [AGENT.md](AGENT.md) for the SDD lifecycle and delegation rules
-- Use `/openspec-status <name>` to check change status
+- Run `openspec status --change <name>` to check change status
+
+### Submitting a Pull Request
 
 1. Fork the repository
 2. Create your feature branch (`git checkout -b feature/amazing-feature`)
