@@ -17,8 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optimistic concurrency for environments: responses carry an `ETag`, and updates and deletes accept an optional `If-Match` header (`412` when stale).
 - PostgreSQL persistence with a Liquibase migration that seeds the `Dev`, `Test`, `Stage`, and `Production` environments.
 - Maven multi-module build (`featurix-core`, `featurix-persistence`, `featurix-api`) with a Maven wrapper and unit and integration tests.
+- Workflow REST API under `/api/v1/workflows` to define, list, read, change, and remove named, ordered sequences of existing environments (two to ten, no repeats), with unique case-insensitive names, `ETag`/`If-Match` concurrency, and RFC 7807 error responses.
+- Environment removal is refused with `409 Conflict` while a workflow still includes the environment; the response names those workflows.
+- PostgreSQL migration `002-create-workflows` adding the `workflows` and `workflow_steps` tables, with database checks for the workflow name and description rules.
 
 ### Changed
 
 - README technology badges updated to Java 25+ and Spring Boot 4.2+.
+- OpenAPI 3.0 specification: documents the workflow endpoints, the `409` on environment removal, and the workflow schemas. Adds `security: []` at the root to state that the API needs no authentication, so the linter reports no errors.
 - OpenAPI 3.0 specification: removed root `security`, `components.securitySchemes.bearerAuth` (and empty `securitySchemes`), the `info.description` JWT bearer sentence, and all `401`/`403` response entries on environment operations (`/api/v1/environments` and `/api/v1/environments/{environmentId}`), leaving paths, schemas, parameters, headers, and other statuses unchanged.

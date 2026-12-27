@@ -1,19 +1,25 @@
 openapi: 3.0.3
 info:
-  title: Featurix Environments API
+  title: Featurix API
   version: 1.0.0
   description: |
-    CRUD operations for Featurix environments (for example Dev, Stage, Prod).
-    An environment has a required `name` and an optional `description`.
+    CRUD operations for Featurix environments (for example Dev, Stage, Prod) and for workflows, which are named,
+    ordered propagation paths through those environments.
 
-    Updates and deletes support optional optimistic concurrency with the `ETag`
-    and `If-Match` headers, matching the concurrency model described in the README.
+    An environment has a required `name` and an optional `description`. A workflow has a required `name`, a required
+    `description` and an ordered `environmentIds` sequence of two to ten distinct environments.
+
+    Updates and deletes support optional optimistic concurrency with the `ETag` and `If-Match` headers, matching the
+    concurrency model described in the README. An environment that a workflow still includes cannot be deleted.
 servers:
   - url: http://localhost:8080
     description: Local development
+security: []
 tags:
   - name: Environments
     description: Manage environments
+  - name: Workflows
+    description: Manage workflows, the propagation paths through environments
 paths:
   /api/v1/environments:
     get:
@@ -94,6 +100,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Environment'
 
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
     put:
@@ -138,12 +146,162 @@ paths:
       tags: [Environments]
       operationId: deleteEnvironment
       summary: Delete an environment
+      description: |
+        Refused with `409 Conflict` while any workflow still includes the environment; the `detail` names those
+        workflows. Remove the environment from them first. A stale `If-Match` is reported as `412` first.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '204':
           description: Environment deleted
 
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/EnvironmentInUse'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+
+  /api/v1/workflows:
+    get:
+      tags: [Workflows]
+      operationId: listWorkflows
+      summary: Get all workflows
+      description: Returns every workflow, ordered by `name` ignoring case. Each workflow carries its steps in order.
+      responses:
+        '200':
+          description: List of workflows (empty array if none exist)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workflow'
+              example:
+                - id: 9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
+                  name: Release path
+                  description: Main release route
+                  steps:
+                    - environmentId: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                      name: Dev
+                    - environmentId: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                      name: Prod
+                  createdAt: '2026-12-27T10:00:00Z'
+                  updatedAt: '2026-12-27T10:00:00Z'
+
+    post:
+      tags: [Workflows]
+      operationId: createWorkflow
+      summary: Create a workflow
+      description: |
+        Creates a workflow. `environmentIds` lists the environments of the propagation path in order. Each must
+        exist, and none may appear twice. A rejected request stores nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowRequest'
+            example:
+              name: Release path
+              description: Main release route
+              environmentIds:
+                - 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                - 7c9e6679-7425-40de-944b-e07fc1f90ae7
+      responses:
+        '201':
+          description: Workflow created
+          headers:
+            Location:
+              description: URI of the created workflow
+              schema:
+                type: string
+                format: uri
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/workflows/{workflowId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    get:
+      tags: [Workflows]
+      operationId: getWorkflow
+      summary: Get a workflow
+      responses:
+        '200':
+          description: Workflow found
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Workflows]
+      operationId: updateWorkflow
+      summary: Update a workflow
+      description: |
+        Replaces the workflow's `name`, `description` and whole `environmentIds` sequence. If an `If-Match` header is
+        sent and does not match the current ETag, the update is rejected with `412 Precondition Failed`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowRequest'
+            example:
+              name: Release path
+              description: Main release route, updated
+              environmentIds:
+                - 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                - 3fa85f64-5717-4562-b3fc-2c963f66afa6
+      responses:
+        '200':
+          description: Workflow updated
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+    delete:
+      tags: [Workflows]
+      operationId: deleteWorkflow
+      summary: Delete a workflow
+      description: Deletes the workflow. Its environments are not affected.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Workflow deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
         '412':
@@ -160,6 +318,15 @@ components:
         type: string
         format: uuid
         example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+    WorkflowId:
+      name: workflowId
+      in: path
+      required: true
+      description: Unique identifier of the workflow
+      schema:
+        type: string
+        format: uuid
+        example: 9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
     IfMatch:
       name: If-Match
       in: header
@@ -173,7 +340,7 @@ components:
 
   headers:
     ETag:
-      description: Version tag of the environment, for use with `If-Match`
+      description: Version tag of the resource, for use with `If-Match`
       schema:
         type: string
         example: '"3"'
@@ -226,6 +393,87 @@ components:
           readOnly: true
           example: '2026-12-02T11:00:00Z'
 
+    WorkflowRequest:
+      type: object
+      description: Payload for creating or updating a workflow
+      required: [name, description, environmentIds]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 5
+          maxLength: 35
+          pattern: '^[A-Za-z0-9]([A-Za-z0-9 -]*[A-Za-z0-9])?$'
+          description: |
+            Display name of the workflow. Must be unique ignoring case. Letters, digits, spaces and hyphens are
+            allowed; it must start and end with a letter or digit.
+          example: Release path
+        description:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^[^\u0000]*$'
+          description: Required description of the workflow. Must not be blank.
+          example: Main release route
+        environmentIds:
+          type: array
+          minItems: 2
+          maxItems: 10
+          description: |
+            Ordered environments of the propagation path, two to ten. Each must exist, and none may appear twice.
+          items:
+            type: string
+            format: uuid
+          example:
+            - 3fa85f64-5717-4562-b3fc-2c963f66afa6
+            - 7c9e6679-7425-40de-944b-e07fc1f90ae7
+
+    WorkflowStep:
+      type: object
+      description: One environment of a workflow's sequence, with its current name
+      required: [environmentId, name]
+      properties:
+        environmentId:
+          type: string
+          format: uuid
+          example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        name:
+          type: string
+          description: The environment's current name. Changes when the environment is renamed.
+          example: Dev
+
+    Workflow:
+      type: object
+      description: A workflow as returned by the API
+      required: [id, name, description, steps, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: 9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
+        name:
+          type: string
+          example: Release path
+        description:
+          type: string
+          example: Main release route
+        steps:
+          type: array
+          description: The ordered environments of the propagation path
+          items:
+            $ref: '#/components/schemas/WorkflowStep'
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-27T10:00:00Z'
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-27T10:00:00Z'
+
     Error:
       type: object
       description: Error response following RFC 7807 (Problem Details)
@@ -271,7 +519,7 @@ components:
       properties:
         field:
           type: string
-          description: Path of the offending field in the request
+          description: Path of the offending field in the request, such as `environmentIds[1]`
           example: name
         code:
           type: string
@@ -284,25 +532,39 @@ components:
 
   responses:
     BadRequest:
-      description: Request validation failed
+      description: Request validation failed, or the request was malformed, unreadable or used an unsupported content type
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
     NotFound:
-      description: Environment does not exist
+      description: The requested environment or workflow does not exist
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
     Conflict:
       description: |
-        An environment with the same name already exists, or an update without `If-Match` could not be
-        applied because of concurrent changes and can be retried
+        A name is already in use (environment names are case-sensitive; workflow names ignore case), or an update
+        without `If-Match` could not be applied because of concurrent changes and can be retried
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
+    EnvironmentInUse:
+      description: |
+        The environment cannot be deleted. Either workflows still include it, and the `detail` names them, or the
+        delete kept colliding with concurrent workflow changes and can be retried (title `Concurrent update conflict`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            type: https://featurix.io/problems/environment-in-use
+            title: Environment in use
+            status: 409
+            detail: 'The environment is used by these workflows: Hotfix path, Release path.'
+            instance: /api/v1/environments/3fa85f64-5717-4562-b3fc-2c963f66afa6
     PreconditionFailed:
       description: The `If-Match` ETag does not match the current version
       content:

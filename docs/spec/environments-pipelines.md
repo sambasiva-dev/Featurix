@@ -1,10 +1,10 @@
 # Environments and Pipelines
 
-Environments, promotion pipelines, and approval gates. Environment management is delivered; promotion pipelines, approval gates, and version history are planned and not built.
+Environments, workflows, promotion pipelines, and approval gates. Environment management and workflow definition are delivered; moving a release along a workflow, promotion pipelines, approval gates, and version history are planned and not built.
 
 ## Overview
 
-The platform keeps the list of environments (the stages a release passes through, such as Dev, Test, Stage and Production). Today it is offered to other software only: there are no screens, no sign-in or permission check, and no history of changes or removals. Environments have no promotion order yet.
+The platform keeps the list of environments (the stages a release passes through, such as Dev, Test, Stage and Production). Today it is offered to other software only: there are no screens, no sign-in or permission check, and no history of changes or removals. Environments have no promotion order yet. Workflows are offered the same way. A workflow is a named, ordered path through existing environments that a release is meant to follow; defining one moves nothing along it, and moving a release along a workflow is planned.
 
 ## Journeys
 
@@ -23,29 +23,70 @@ The platform keeps the list of environments (the stages a release passes through
 2. The user may state which version of the environment they last saw. If it has changed since, the change is refused and nothing is altered.
 3. A change to a missing environment, or to a name used by another environment, is refused.
 
+### Journey: Review workflows
+1. A user asks for the workflows and receives them all, ordered by name, ignoring capital letters.
+2. A user can look at a single workflow: its name, description, its steps in order, and when it was created and last changed.
+3. Each step shows its environment's current name. If an environment is renamed, every workflow using it shows the new name, and those workflows keep their version and last-changed time.
+4. Asking for a workflow that does not exist is reported as not found.
+
+### Journey: Define a workflow
+1. A user supplies a name, a description, and an ordered list of two to ten environments that already exist.
+2. The platform checks the name, description and list against the rules. A name already used by another workflow, ignoring capital letters, is refused.
+3. The platform adds the workflow and confirms what was stored, with its steps in the order given.
+4. If any detail breaks a rule, the workflow is refused with an explanation and nothing is added.
+
+### Journey: Change a workflow
+1. A user supplies the new name, description and full ordered list; all three replace the old ones.
+2. The user may state the version they last saw. If it has changed since, the change is refused and nothing is altered.
+3. If a change breaks several rules, only the first failing rule is reported, in this order: invalid details, a missing workflow, an out-of-date version, a missing or repeated environment, a name used by another workflow.
+
+### Journey: Remove a workflow
+1. A user removes a workflow, optionally stating the version they last saw.
+2. If that version is out of date, the removal is refused and the workflow stays.
+3. Removing a workflow leaves every environment in place and every other workflow unchanged.
+4. Removing a workflow that does not exist is reported as not found.
+
 ### Journey: Remove an environment
 1. A user removes an environment, optionally stating which version they last saw.
 2. If that version is out of date, the removal is refused and the environment stays.
-3. Removing an environment that does not exist is reported as not found.
+3. If any workflow uses the environment, the removal is refused. The refusal names each such workflow in name order, and the environment and those workflows stay as they were.
+4. Once no workflow uses the environment, it can be removed. If a removal collides with a workflow being saved at the same moment, one of the two completes and the other is refused; a workflow never ends up naming a missing environment.
+5. Removing an environment that does not exist is reported as not found.
 
 ## Business rules
 
 | ID | Rule | Introduced by |
 | :-- | :-- | :-- |
-| BR-01 | A new installation starts with four environments, with these name / description pairs: Dev / Development, Test / Test, Stage / Stage, Production / Production. They can be changed or removed like any other. | environment-api |
+| BR-01 | A new installation starts with four environments, with these name / description pairs: Dev / Development, Test / Test, Stage / Stage, Production / Production. They can be changed or removed like any other, unless a workflow uses them (see BR-14). | environment-api; amended by workflow-api |
 | BR-02 | An environment name is required, is 1 to 36 characters and cannot be only spaces. | environment-api |
 | BR-03 | Environment names are unique, and capital letters and surrounding spaces count: `Dev`, `dev` and ` Dev ` are three different names. Names are kept exactly as entered. | environment-api |
 | BR-04 | A description is optional and at most 500 characters. | environment-api |
 | BR-05 | A change or removal that states an out-of-date version is refused. One that states no version goes ahead, and can overwrite someone else's change. The exception: if other changes to the same environment keep getting in the way, the platform gives up on the change and asks the user to try again. | environment-api |
 | BR-06 | A request that is badly formed or contains details the platform does not recognise is refused as a whole. | environment-api |
 | BR-07 | Environments can currently be viewed and managed without signing in. This is temporary, until access control is delivered. | environment-api |
+| BR-08 | A workflow name is required and is 5 to 35 characters. It may use only English letters, digits, spaces and hyphens, and must start and end with a letter or a digit. Repeated spaces or hyphens inside the name are allowed. The name is kept exactly as entered. | workflow-api |
+| BR-09 | Workflow names are unique ignoring capital letters: `Release path` and `RELEASE PATH` cannot both exist. A workflow may change the capital letters of its own name, but cannot take another workflow's name. | workflow-api |
+| BR-10 | A workflow description is required, cannot be blank or only spaces, is at most 255 characters (an emoji counts as two), and cannot contain a hidden null character. It is kept exactly as entered. | workflow-api |
+| BR-11 | A workflow lists two to ten environments in a set order. The same environment cannot appear twice in one workflow. | workflow-api |
+| BR-12 | Every environment in a workflow must already exist. A workflow that names a missing environment is refused, and nothing is saved. | workflow-api |
+| BR-13 | An environment can be part of any number of workflows. Removing a workflow removes none of its environments. | workflow-api |
+| BR-14 | An environment used by any workflow cannot be removed. The refusal names each workflow that uses it, in name order. It can be removed once no workflow uses it. | workflow-api; amends environment removal |
+| BR-15 | Renaming an environment changes the name shown in every workflow that uses it, but does not change those workflows' versions or last-changed times. | workflow-api |
+| BR-16 | A workflow is saved completely or not at all. If saving fails part way, nothing is saved. If an environment removal and a workflow save collide, either the workflow is saved and the removal is refused, or the environment is removed and the save is refused. A workflow never names a missing environment. | workflow-api |
+| BR-17 | A workflow change or removal that states an out-of-date version is refused and changes nothing. A change that states no version goes ahead, but if other changes to the same workflow keep getting in its way, the platform gives up and asks the user to try again. | workflow-api |
+| BR-18 | A request that is badly formed, too large to accept, or contains details the platform does not recognise is refused as a whole. | workflow-api |
+| BR-19 | Workflows can currently be viewed and managed without signing in. This is temporary, until access control is delivered. | workflow-api |
+| BR-20 | When a workflow change breaks several rules, only the first failing rule is reported, in this order: invalid details; a missing workflow; an out-of-date version; a missing or repeated environment; a name used by another workflow. A version statement that cannot be read is refused even when the workflow does not exist. | workflow-api |
+| BR-21 | A new installation starts with no workflows. | workflow-api |
 
 ## Feature status
 
 | Feature | Business outcome | Status |
 | :-- | :-- | :-- |
 | Environment management | Define and manage environments and their stages | delivered |
+| Workflow definition | Define named, ordered paths through existing environments that a release is meant to follow; list, view, change and remove them. Moving a release along a path is planned under promotion pipelines | delivered |
+| Protected environment removal | An environment in use by a workflow cannot be removed, and the refusal names those workflows | delivered |
 | Promotion pipelines | Promote a feature through environments in one step | planned |
 | Approval gates | Require approval before a production promotion | planned |
-| Concurrent-update safety | Prevent silent overwrites with version checks and conflict detection | in progress — delivered for environments only, when the user states the version they saw |
+| Concurrent-update safety | Prevent silent overwrites with version checks and conflict detection | in progress — delivered for environments and workflows, when the user states the version they saw |
 | Version history | Keep a version history for each feature | planned |

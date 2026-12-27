@@ -7,3 +7,8 @@ Superseded journeys, rules and feature rows. Never read for current behaviour.
 - Environments and pipelines status: "`planned` — nothing is built yet."
 - Feature row: Environment management — Define and manage environments and their stages — planned.
 - Feature row: Concurrent-update safety — Prevent silent overwrites with version checks and conflict detection — planned.
+
+## Retired by workflow-api (2026-12-27)
+- Environments and pipelines header: "Environment management is delivered; promotion pipelines, approval gates, and version history are planned and not built."
+- Business rule BR-01 (amended, same ID; the environment removal part is now subject to BR-14): "A new installation starts with four environments, with these name / description pairs: Dev / Development, Test / Test, Stage / Stage, Production / Production. They can be changed or removed like any other."
+- Feature row: Concurrent-update safety — "in progress — delivered for environments only, when the user states the version they saw"
