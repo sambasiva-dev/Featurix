@@ -2,3 +2,8 @@
 | Date | Change | Summary |
 | :-- | :-- | :-- |
 | 2026-12-26 | environment-api | First live modules (core, persistence, api), `environments` table (UUIDv7 ids) and environment REST API |
+| 2026-12-27 | workflow-api | Added `workflows` and `workflow_steps` (FK to environments), `/api/v1/workflows`; environment delete now 409 while in use |
+| 2026-12-27 | workflow-api | Revised: workflow reads join steps only, names read in a second query; common exceptions moved to io.featurix.common |
+| 2026-12-27 | workflow-api | Review fixes: WorkflowRules limits (2 to 10 steps), name and description CHECKs, batch step insert, delete via WorkflowService, error mapping split |
+| 2026-12-27 | workflow-api | Core packages moved under io.featurix.core (environment, workflow); core exceptions now in io.featurix.core.exception, renamed from io.featurix.common |
+| 2026-12-27 | workflow-api | Reverted: workflow reads join environments again so each step carries its current name in one statement; the second names read is removed |

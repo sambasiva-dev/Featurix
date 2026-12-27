@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import io.featurix.core.environment.Environment;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;

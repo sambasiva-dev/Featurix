@@ -1,4 +1,4 @@
-package io.featurix.environment;
+package io.featurix.core.environment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 
+import io.featurix.core.exception.FeaturixDomainException;
+import io.featurix.core.exception.PreconditionFailedException;
 import org.junit.jupiter.api.Test;
 
 class DomainExceptionsTest {
@@ -46,11 +48,17 @@ class DomainExceptionsTest {
     }
 
     @Test
-    void preconditionFailedIsTypedDomainException() {
-        PreconditionFailedException exception = new PreconditionFailedException();
+    void preconditionFailedIsTypedDomainExceptionNamingItsResource() {
+        PreconditionFailedException exception = new PreconditionFailedException("environment");
 
         assertInstanceOf(FeaturixDomainException.class, exception);
         assertTrue(exception.getMessage().contains("If-Match"));
+        assertEquals("environment", exception.resource());
         assertNull(exception.getCause());
+    }
+
+    @Test
+    void preconditionFailedRejectsNullResource() {
+        assertThrows(NullPointerException.class, () -> new PreconditionFailedException(null));
     }
 }

@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import io.featurix.environment.entity.EnvironmentEntity;
 import io.featurix.environment.repository.EnvironmentRepository;
+import io.featurix.workflow.repository.WorkflowRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -43,6 +44,9 @@ abstract class AbstractApiIT {
     @Autowired
     protected EnvironmentRepository repository;
 
+    @Autowired
+    protected WorkflowRepository workflowRepository;
+
     protected WebTestClient client;
 
     @DynamicPropertySource
@@ -56,11 +60,17 @@ abstract class AbstractApiIT {
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(20))
                 .build();
-        repository.deleteAll().block();
+        clearAll();
     }
 
     @AfterEach
     void cleanUp() {
+        clearAll();
+    }
+
+    /** Workflows first: their steps reference environments, so environments cannot be deleted while they exist. */
+    protected void clearAll() {
+        workflowRepository.deleteAll().block();
         repository.deleteAll().block();
     }
 
@@ -89,6 +99,14 @@ abstract class AbstractApiIT {
                 .exchange());
     }
 
+    /** Sends a PUT to one environment, given the path suffix after the environment collection, such as {@code /id}. */
+    protected Response putEnvironment(String suffix, String body) {
+        return read(client.put().uri(PATH + suffix)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange());
+    }
+
     protected Response delete(String id, String... ifMatch) {
         return read(client.delete().uri(PATH + "/" + id)
                 .headers(headers -> Arrays.stream(ifMatch).forEach(headers::setIfMatch))
@@ -106,7 +124,7 @@ abstract class AbstractApiIT {
         assertFalse(response.body().has("stackTrace"));
     }
 
-    private static Response read(WebTestClient.ResponseSpec spec) {
+    protected static Response read(WebTestClient.ResponseSpec spec) {
         EntityExchangeResult<byte[]> result = spec.expectBody().returnResult();
         byte[] bytes = result.getResponseBody();
         JsonNode body = bytes == null || bytes.length == 0 ? null : JSON.readTree(bytes);

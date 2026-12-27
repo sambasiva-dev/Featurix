@@ -1,5 +1,6 @@
 package io.featurix.environment;
 
+import io.featurix.core.environment.Environment;
 import io.featurix.environment.entity.EnvironmentEntity;
 import io.featurix.environment.model.EnvironmentResponse;
 import org.mapstruct.Mapper;

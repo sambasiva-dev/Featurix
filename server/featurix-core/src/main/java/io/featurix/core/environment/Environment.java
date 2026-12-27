@@ -1,4 +1,4 @@
-package io.featurix.environment;
+package io.featurix.core.environment;
 
 import java.time.Instant;
 import java.util.UUID;

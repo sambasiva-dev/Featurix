@@ -1,4 +1,4 @@
-package io.featurix.environment;
+package io.featurix.core.exception;
 
 /**
  * Base type for typed domain failures surfaced by the Featurix core.

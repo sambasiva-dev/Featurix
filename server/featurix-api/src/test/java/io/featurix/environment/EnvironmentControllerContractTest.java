@@ -9,6 +9,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.featurix.core.environment.ConcurrentEnvironmentUpdateException;
+import io.featurix.core.environment.Environment;
+import io.featurix.core.environment.EnvironmentNotFoundException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;

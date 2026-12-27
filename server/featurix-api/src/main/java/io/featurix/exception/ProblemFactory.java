@@ -9,7 +9,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.server.ServerWebExchange;
 
 /**
- * Builds RFC 7807 problem details with stable titles, details, types, and request instances.
+ * Builds RFC 7807 problem details with stable titles, details, types, and request instances. Problems about a resource
+ * take its lower-case label, such as {@code environment} or {@code workflow}, so the text names only that resource.
  */
 public final class ProblemFactory {
 
@@ -53,47 +54,65 @@ public final class ProblemFactory {
     }
 
     /**
-     * Creates a 404 problem for an environment that does not exist.
+     * Creates a 404 problem for a resource that does not exist.
      *
      * @param exchange current exchange providing the request instance path
+     * @param resource lower-case resource label
      * @return problem details
      */
-    public static ProblemDetail notFound(ServerWebExchange exchange) {
-        return create(exchange, HttpStatus.NOT_FOUND, "environment-not-found", "Environment not found",
-                "The requested environment does not exist.", null);
+    public static ProblemDetail notFound(ServerWebExchange exchange, String resource) {
+        return create(exchange, HttpStatus.NOT_FOUND, resource + "-not-found", capitalized(resource) + " not found",
+                "The requested " + resource + " does not exist.", null);
     }
 
     /**
-     * Creates a 409 problem for a duplicate environment name.
+     * Creates a 409 problem for a resource that cannot be deleted because workflows still include it. The detail
+     * names those workflows, so the client knows what to change first.
      *
      * @param exchange current exchange providing the request instance path
+     * @param workflowNames names of the workflows that include the environment
      * @return problem details
      */
-    public static ProblemDetail duplicateName(ServerWebExchange exchange) {
-        return create(exchange, HttpStatus.CONFLICT, "environment-name-conflict", "Environment name conflict",
-                "An environment with the same name already exists.", null);
+    public static ProblemDetail environmentInUse(ServerWebExchange exchange, List<String> workflowNames) {
+        return create(exchange, HttpStatus.CONFLICT, "environment-in-use", "Environment in use",
+                "The environment is used by these workflows: " + String.join(", ", workflowNames) + ".", null);
     }
 
     /**
-     * Creates a 409 problem for an update that could not be applied because of concurrent changes.
+     * Creates a 409 problem for a name already used by another resource of the same kind.
      *
      * @param exchange current exchange providing the request instance path
+     * @param resource lower-case resource label
      * @return problem details
      */
-    public static ProblemDetail concurrentUpdate(ServerWebExchange exchange) {
-        return create(exchange, HttpStatus.CONFLICT, "environment-concurrent-update", "Concurrent update conflict",
-                "The environment was changed by another request. Retry the update.", null);
+    public static ProblemDetail nameConflict(ServerWebExchange exchange, String resource) {
+        return create(exchange, HttpStatus.CONFLICT, resource + "-name-conflict",
+                capitalized(resource) + " name conflict",
+                indefinite(resource) + " with the same name already exists.", null);
     }
 
     /**
-     * Creates a 412 problem for a failed {@code If-Match} precondition.
+     * Creates a 409 problem for an update that kept losing to concurrent changes and may be retried.
      *
      * @param exchange current exchange providing the request instance path
+     * @param resource lower-case resource label
      * @return problem details
      */
-    public static ProblemDetail preconditionFailed(ServerWebExchange exchange) {
+    public static ProblemDetail concurrentUpdate(ServerWebExchange exchange, String resource) {
+        return create(exchange, HttpStatus.CONFLICT, resource + "-concurrent-update", "Concurrent update conflict",
+                "The " + resource + " was changed by another request. Retry the update.", null);
+    }
+
+    /**
+     * Creates a 412 problem for a failed {@code If-Match} precondition. The text names only the given resource.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param resource lower-case resource label
+     * @return problem details
+     */
+    public static ProblemDetail preconditionFailed(ServerWebExchange exchange, String resource) {
         return create(exchange, HttpStatus.PRECONDITION_FAILED, "precondition-failed", "Precondition failed",
-                "The If-Match header does not match the current version of the environment.", null);
+                "The If-Match header does not match the current version of the " + resource + ".", null);
     }
 
     /**
@@ -104,9 +123,9 @@ public final class ProblemFactory {
      * @return problem details
      */
     public static ProblemDetail requestRejected(ServerWebExchange exchange, HttpStatusCode status) {
-        HttpStatus known = HttpStatus.valueOf(status.value());
-        return create(exchange, known, "request-rejected", known.getReasonPhrase(),
-                "The request could not be processed.", null);
+        HttpStatus known = HttpStatus.resolve(status.value());
+        String title = known != null ? known.getReasonPhrase() : "Request rejected";
+        return create(exchange, status, "request-rejected", title, "The request could not be processed.", null);
     }
 
     /**
@@ -120,7 +139,7 @@ public final class ProblemFactory {
                 "An unexpected error occurred.", null);
     }
 
-    private static ProblemDetail create(ServerWebExchange exchange, HttpStatus status, String type, String title,
+    private static ProblemDetail create(ServerWebExchange exchange, HttpStatusCode status, String type, String title,
             String detail, List<FieldError> errors) {
         ProblemDetail problem = ProblemDetail.forStatus(status);
         problem.setType(URI.create(TYPE_BASE + type));
@@ -131,5 +150,14 @@ public final class ProblemFactory {
             problem.setProperty("errors", errors);
         }
         return problem;
+    }
+
+    private static String capitalized(String resource) {
+        return Character.toUpperCase(resource.charAt(0)) + resource.substring(1);
+    }
+
+    /** "An environment" or "A workflow", chosen by the first letter of the label. */
+    private static String indefinite(String resource) {
+        return ("aeiou".indexOf(resource.charAt(0)) >= 0 ? "An " : "A ") + resource;
     }
 }
