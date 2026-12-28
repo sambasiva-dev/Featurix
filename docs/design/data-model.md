@@ -1,6 +1,6 @@
 # Data Model (C4)
 
-Four application tables: `environments`, `workflows`, `workflow_steps` and `workspaces`. Liquibase also keeps its own bookkeeping
+Six application tables: `environments`, `workflows`, `workflow_steps`, `workspaces`, `feature_flags` and `feature_flag_shares`. Liquibase also keeps its own bookkeeping
 tables (`databasechangelog`, `databasechangeloglock`).
 
 ```mermaid
@@ -38,6 +38,26 @@ erDiagram
         timestamptz updated_at "not null"
     }
     WORKFLOWS ||--o{ WORKSPACES : "default of, delete refused while referenced"
+    FEATURE_FLAGS {
+        uuid id PK "UUIDv7 from the application, no default"
+        uuid workspace_id FK "not null, NO ACTION; owning workspace"
+        varchar name "3 to 64 characters stored uppercase, not null, CHECK ck_feature_flags_name, UNIQUE with workspace_id (ux_feature_flags_workspace_name)"
+        varchar description "max 255, not null, CHECK ck_feature_flags_description (not blank)"
+        varchar type "not null, CHECK ck_feature_flags_type (seven type names)"
+        jsonb value "not null, CHECK ck_feature_flags_value (JSON object); per-type shape checked by core"
+        boolean status "not null, default false"
+        bigint version "not null, default 1"
+        timestamptz created_at "not null"
+        timestamptz updated_at "not null"
+    }
+    FEATURE_FLAG_SHARES {
+        uuid feature_flag_id PK, FK "cascade from feature_flags"
+        integer position PK "not null, CHECK ck_feature_flag_shares_position (zero or more)"
+        uuid workspace_id FK "not null, NO ACTION; UNIQUE with feature_flag_id; CHECK ck_feature_flag_shares_not_global"
+    }
+    WORKSPACES ||--o{ FEATURE_FLAGS : "owns, delete refused while referenced"
+    WORKSPACES ||--o{ FEATURE_FLAG_SHARES : "shared into, delete refused while referenced"
+    FEATURE_FLAGS ||--o{ FEATURE_FLAG_SHARES : "shared as, cascade from flag"
 ```
 
 `workspaces` is created by changeset `004-create-workspaces` (file `003-create-workspaces.yaml`). Changeset `005` seeds the
@@ -47,3 +67,9 @@ cannot be deleted or re-identified by any writer: `trg_workspaces_guard_global` 
 exactly `Global`, and every other row's name is refused if it equals `global` ignoring ASCII case
 (`ck_workspaces_global_name`). `TRUNCATE` is not a row delete and bypasses the trigger; the test fixtures reset with it.
 The foreign key to `workflows` is `NO ACTION`, so a workflow named by a workspace cannot be deleted.
+
+Feature flag tables are created by changelog `004-create-feature-flags.yaml`: changeset `008-create-feature-flags` (table, owner foreign key, `UNIQUE (workspace_id, name)`, CHECKs) and changeset `009-create-feature-flag-shares` (join table, its keys and CHECKs). Rollback runs 009, then 008, and deletes every flag and share.
+
+- A flag belongs to exactly one owner. `UNIQUE (workspace_id, name)` covers owned duplicates only. A flag shared into a workspace is not in that key, so the database does not refuse a shared-in clash (PIT-KEY-01).
+- `feature_flag_shares` is the join table. Its primary key `(feature_flag_id, position)` keeps the submitted order. Its foreign key to `feature_flags` cascades; its foreign key to `workspaces` is NO ACTION, so the database refuses a workspace delete while a share exists.
+- The owner-not-in-list rule, the 50-entry cap and the visible-name rule are service checks. A database check cannot reference other rows without a trigger.

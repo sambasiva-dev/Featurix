@@ -122,7 +122,8 @@ class WorkspaceDatabaseRulesIT extends AbstractWorkflowIT {
     void truncateIsTheOnlyWayToResetAndBypassesTheTrigger() {
         seedGlobal(workflowId());
 
-        execute("TRUNCATE TABLE workspaces");
+        // CASCADE is needed once feature_flags refers to workspaces; it truncates those referencing tables too.
+        execute("TRUNCATE TABLE workspaces CASCADE");
 
         assertEquals(0L, scalar("SELECT count(*) FROM workspaces"));
     }

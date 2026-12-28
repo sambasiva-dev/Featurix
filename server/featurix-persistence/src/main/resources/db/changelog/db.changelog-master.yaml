@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/002-create-workflows.yaml
   - include:
       file: db/changelog/003-create-workspaces.yaml
+  - include:
+      file: db/changelog/004-create-feature-flags.yaml

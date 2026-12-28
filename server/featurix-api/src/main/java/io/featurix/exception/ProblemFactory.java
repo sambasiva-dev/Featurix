@@ -62,8 +62,20 @@ public final class ProblemFactory {
      * @return problem details
      */
     public static ProblemDetail notFound(ServerWebExchange exchange, String resource) {
+        return notFound(exchange, resource, null);
+    }
+
+    /**
+     * Creates a 404 problem for a resource that does not exist, naming the field that referred to it.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param resource lower-case resource label
+     * @param errors field-level errors naming the reference that matched nothing, or {@code null} for none
+     * @return problem details
+     */
+    public static ProblemDetail notFound(ServerWebExchange exchange, String resource, List<FieldError> errors) {
         return create(exchange, HttpStatus.NOT_FOUND, resource + "-not-found", capitalized(resource) + " not found",
-                "The requested " + resource + " does not exist.", null);
+                "The requested " + resource + " does not exist.", errors);
     }
 
     /**
@@ -90,6 +102,31 @@ public final class ProblemFactory {
         return create(exchange, HttpStatus.CONFLICT, "workflow-in-use", "Workflow in use",
                 "The workflow is the default workflow of these workspaces: " + String.join(", ", workspaceNames) + ".",
                 null);
+    }
+
+    /**
+     * Creates a 409 problem for a delete of a workspace that still owns, or has shared into it, one or more feature
+     * flags. The detail names those flags by their stored names.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param flagNames stored names of the feature flags that use the workspace
+     * @return problem details
+     */
+    public static ProblemDetail workspaceInUse(ServerWebExchange exchange, List<String> flagNames) {
+        return create(exchange, HttpStatus.CONFLICT, "workspace-in-use", "Workspace in use",
+                "The workspace is in use by these feature flags: " + String.join(", ", flagNames) + ".", null);
+    }
+
+    /**
+     * Creates a 409 problem for a feature flag name that a workspace would see twice. Nothing was changed.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param name stored, uppercase feature flag name that clashes
+     * @return problem details
+     */
+    public static ProblemDetail featureFlagNameClash(ServerWebExchange exchange, String name) {
+        return create(exchange, HttpStatus.CONFLICT, "feature-flag-name-clash", "Feature flag name clash",
+                "A workspace would see the feature flag name " + name + " twice. Nothing was changed.", null);
     }
 
     /**

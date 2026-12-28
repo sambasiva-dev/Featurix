@@ -1,5 +1,6 @@
 package io.featurix.workspace.repository;
 
+import java.util.Collection;
 import java.util.UUID;
 
 import io.featurix.workspace.entity.WorkspaceEntity;
@@ -74,4 +75,26 @@ public interface WorkspaceRepository extends ReactiveCrudRepository<WorkspaceEnt
      * @return number of deleted rows
      */
     Mono<Long> deleteByIdAndVersion(UUID id, long version);
+
+    /**
+     * Returns the workspace whose name equals the given name ignoring ASCII letter case. The case-insensitive unique index
+     * on the name serves the lookup, and the unique index means at most one row can match.
+     *
+     * @param name workspace name as the caller wrote it
+     * @return the matching workspace, empty when none has that name
+     */
+    @Query("SELECT * FROM workspaces WHERE lower(name COLLATE \"C\") = lower(:name COLLATE \"C\")")
+    Mono<WorkspaceEntity> findByNameLower(String name);
+
+    /**
+     * Locks the given workspace rows in ascending identifier order, in NO KEY UPDATE mode, until the surrounding
+     * transaction ends. Every writer that changes a workspace's view takes these locks in this order, so two of them
+     * cannot wait on each other in opposite orders. A foreign key check takes the weaker FOR KEY SHARE lock, which this
+     * lock does not block; a workspace delete takes a stronger lock, which it does block.
+     *
+     * @param ids workspace identifiers, non-empty
+     * @return the locked rows in identifier order; an identifier with no row is absent from the result
+     */
+    @Query("SELECT * FROM workspaces WHERE id IN (:ids) ORDER BY id FOR NO KEY UPDATE")
+    Flux<WorkspaceEntity> lockAllByIdIn(Collection<UUID> ids);
 }

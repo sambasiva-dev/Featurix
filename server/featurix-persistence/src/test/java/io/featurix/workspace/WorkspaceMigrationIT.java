@@ -43,6 +43,12 @@ class WorkspaceMigrationIT {
     /** Changesets 004 to 007: the workspace migration. */
     private static final int WORKSPACE_CHANGESETS = 4;
 
+    /**
+     * Changesets applied after the workspace migration (008 and 009, the feature flag tables). Rollback runs newest
+     * first, so a rollback that targets the workspace changesets must roll these back first.
+     */
+    private static final int FEATURE_FLAG_CHANGESETS_AFTER_WORKSPACES = 2;
+
     private static PostgreSQLContainer container;
 
     @BeforeAll
@@ -170,13 +176,15 @@ class WorkspaceMigrationIT {
                         "004-create-workspaces",
                         "005-seed-standard-release-workflow",
                         "006-seed-global-workspace",
-                        "007-guard-global-workspace"),
+                        "007-guard-global-workspace",
+                        "008-create-feature-flags",
+                        "009-create-feature-flag-shares"),
                 rows("SELECT id FROM databasechangelog ORDER BY orderexecuted"));
     }
 
     @Test
-    void rollbackOfTheLastFourChangesetsRemovesOnlyWhatTheMigrationAdded() throws Exception {
-        LiquibaseTestSupport.rollback(container, WORKSPACE_CHANGESETS);
+    void rollbackOfTheWorkspaceChangesetsRemovesOnlyWhatTheMigrationAdded() throws Exception {
+        LiquibaseTestSupport.rollback(container, WORKSPACE_CHANGESETS + FEATURE_FLAG_CHANGESETS_AFTER_WORKSPACES);
 
         assertEquals(0L, number("SELECT count(*) FROM information_schema.tables WHERE table_name = 'workspaces'"));
         assertEquals(0L, number("SELECT count(*) FROM pg_proc WHERE proname = 'guard_global_workspace'"));
@@ -190,7 +198,8 @@ class WorkspaceMigrationIT {
         insertWorkspace(UUID.randomUUID(), "Team alpha", STANDARD_RELEASE_ID);
 
         LiquibaseException refusal = assertThrows(LiquibaseException.class,
-                () -> LiquibaseTestSupport.rollback(container, WORKSPACE_CHANGESETS));
+                () -> LiquibaseTestSupport.rollback(container,
+                        WORKSPACE_CHANGESETS + FEATURE_FLAG_CHANGESETS_AFTER_WORKSPACES));
 
         assertTrue(refusal.getMessage().contains("fk_workspaces_default_workflow"), refusal.getMessage());
         // Observed state after the refusal: the per-changeset transactions committed the steps before 005, so Global
@@ -204,7 +213,7 @@ class WorkspaceMigrationIT {
     void migrateAfterRollbackRestoresTheIdenticalSeed() throws Exception {
         List<String> before = seedSnapshot();
 
-        LiquibaseTestSupport.rollback(container, WORKSPACE_CHANGESETS);
+        LiquibaseTestSupport.rollback(container, WORKSPACE_CHANGESETS + FEATURE_FLAG_CHANGESETS_AFTER_WORKSPACES);
         LiquibaseTestSupport.migrate(container);
 
         assertEquals(before, seedSnapshot());

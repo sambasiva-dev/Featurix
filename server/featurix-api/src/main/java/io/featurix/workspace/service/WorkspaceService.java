@@ -17,8 +17,11 @@ import io.featurix.core.workspace.GlobalWorkspaceNameLockedException;
 import io.featurix.core.workspace.ReservedWorkspaceNameException;
 import io.featurix.core.workspace.UnknownDefaultWorkflowException;
 import io.featurix.core.workspace.Workspace;
+import io.featurix.core.workspace.WorkspaceInUseException;
 import io.featurix.core.workspace.WorkspaceNotFoundException;
 import io.featurix.core.workspace.WorkspaceRules;
+import io.featurix.featureflag.repository.FeatureFlagWorkspaceForeignKey;
+import io.featurix.featureflag.service.FeatureFlagService;
 import io.featurix.workflow.entity.WorkflowEntity;
 import io.featurix.workflow.repository.WorkflowRepository;
 import io.featurix.workspace.entity.WorkspaceEntity;
@@ -47,10 +50,13 @@ public final class WorkspaceService {
 
     private static final int MAX_UPDATE_RETRIES = 10;
 
+    private static final int MAX_DELETE_RETRIES = 10;
+
     private final WorkspaceRepository workspaceRepository;
     private final WorkflowRepository workflowRepository;
     private final TransactionalOperator transactionalOperator;
     private final Clock clock;
+    private final FeatureFlagService featureFlagService;
 
     /**
      * Creates the service.
@@ -59,13 +65,15 @@ public final class WorkspaceService {
      * @param workflowRepository reactive workflow repository, used to lock the default workflow
      * @param transactionalOperator transaction boundary for writes
      * @param clock clock used for create and update timestamps
+     * @param featureFlagService feature flag lookup, used to name the flags that block a delete
      */
     public WorkspaceService(WorkspaceRepository workspaceRepository, WorkflowRepository workflowRepository,
-            TransactionalOperator transactionalOperator, Clock clock) {
+            TransactionalOperator transactionalOperator, Clock clock, FeatureFlagService featureFlagService) {
         this.workspaceRepository = workspaceRepository;
         this.workflowRepository = workflowRepository;
         this.transactionalOperator = transactionalOperator;
         this.clock = clock;
+        this.featureFlagService = featureFlagService;
     }
 
     /**
@@ -157,8 +165,11 @@ public final class WorkspaceService {
     }
 
     /**
-     * Deletes a workspace. Its default workflow is not touched. A malformed {@code If-Match} is reported first; a zero-row
-     * delete is then resolved to 404 when the workspace is gone and 412 when it is only stale.
+     * Deletes a workspace. Its default workflow is not touched. A malformed {@code If-Match} is reported first; a
+     * zero-row delete is then resolved to 404 when the workspace is gone and 412 when it is only stale. A workspace
+     * that a feature flag still owns or is shared into is refused with the names of those flags. A refusal finding no
+     * flag any more means the blocker was removed during the delete, so the delete is repeated, up to a fixed number of
+     * times.
      *
      * @param workspaceId workspace identifier
      * @param ifMatch optional exact quoted-decimal {@code If-Match} header
@@ -170,13 +181,45 @@ public final class WorkspaceService {
             if (WorkspaceRules.isGlobal(workspaceId)) {
                 return refuseGlobalDeletion(workspaceId, expectedVersion);
             }
-            Mono<Long> deletion = expectedVersion == null
-                    ? workspaceRepository.removeById(workspaceId)
-                    : workspaceRepository.deleteByIdAndVersion(workspaceId, expectedVersion);
-            return deletion.flatMap(deletedRows -> deletedRows > 0
-                    ? Mono.<Void>empty()
-                    : missingOrStale(workspaceId));
+            return deleteOnce(workspaceId, expectedVersion)
+                    .retryWhen(Retry.max(MAX_DELETE_RETRIES)
+                            .filter(ReleasedDuringDelete.class::isInstance)
+                            .onRetryExhaustedThrow((spec, signal) ->
+                                    new ConcurrentWorkspaceUpdateException(workspaceId, signal.failure())));
         });
+    }
+
+    /**
+     * One delete statement. The foreign keys from feature flags make a delete of a workspace in use fail; the failure
+     * is then translated into the flag names that block it. A zero-row delete is a missing workspace or a stale
+     * version. The statement is built inside the deferred attempt, so each retry issues a new delete.
+     */
+    private Mono<Void> deleteOnce(UUID workspaceId, @Nullable Long expectedVersion) {
+        return Mono.defer(() -> expectedVersion == null
+                        ? workspaceRepository.removeById(workspaceId)
+                        : workspaceRepository.deleteByIdAndVersion(workspaceId, expectedVersion))
+                .onErrorResume(FeatureFlagWorkspaceForeignKey::isViolatedBy,
+                        exception -> usedByFeatureFlags(workspaceId))
+                .flatMap(deletedRows -> deletedRows > 0
+                        ? Mono.<Void>empty()
+                        : missingOrStale(workspaceId));
+    }
+
+    private Mono<Long> usedByFeatureFlags(UUID workspaceId) {
+        return featureFlagService.namesUsingWorkspace(workspaceId)
+                .flatMap(names -> names.isEmpty()
+                        ? Mono.<Long>error(new ReleasedDuringDelete())
+                        : Mono.<Long>error(new WorkspaceInUseException(workspaceId.toString(), names)));
+    }
+
+    /** Internal signal: the blocking flags were gone when looked up, so the delete is worth repeating. */
+    private static final class ReleasedDuringDelete extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        ReleasedDuringDelete() {
+            super(null, null, false, false);
+        }
     }
 
     /**

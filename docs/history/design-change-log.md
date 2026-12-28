@@ -8,3 +8,4 @@
 | 2026-12-27 | workflow-api | Core packages moved under io.featurix.core (environment, workflow); core exceptions now in io.featurix.core.exception, renamed from io.featurix.common |
 | 2026-12-27 | workflow-api | Reverted: workflow reads join environments again so each step carries its current name in one statement; the second names read is removed |
 | 2026-12-28 | workspace-api | Workspaces are added as a persistence, core and API module set; a guarded Global workspace and seeded Standard Release are stored through migration 003; a workflow used as a workspace default cannot be deleted. |
+| 2026-12-28 | feature-flag-api | Adds `feature_flags` and `feature_flag_shares` (JSONB), `/api/v1/features`, a core Jackson dependency; workspace delete refused while a flag uses it |

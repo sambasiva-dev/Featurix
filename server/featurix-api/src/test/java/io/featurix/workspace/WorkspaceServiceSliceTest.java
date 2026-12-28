@@ -24,6 +24,7 @@ import io.featurix.workflow.repository.WorkflowRepository;
 import io.featurix.workspace.entity.WorkspaceEntity;
 import io.featurix.workspace.entity.WorkspaceRow;
 import io.featurix.workspace.repository.WorkspaceRepository;
+import io.featurix.featureflag.service.FeatureFlagService;
 import io.featurix.workspace.service.WorkspaceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,9 @@ class WorkspaceServiceSliceTest {
     @Mock
     private TransactionalOperator transactionalOperator;
 
+    @Mock
+    private FeatureFlagService featureFlagService;
+
     private WebTestClient client;
 
     @BeforeEach
@@ -70,7 +74,7 @@ class WorkspaceServiceSliceTest {
         lenient().when(transactionalOperator.transactional(any(Mono.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         WorkspaceService service = new WorkspaceService(workspaceRepository, workflowRepository,
-                transactionalOperator, clock);
+                transactionalOperator, clock, featureFlagService);
         JsonMapper jsonMapper = WebJsonConfiguration.createJsonMapper();
         client = WebTestClient
                 .bindToController(new WorkspaceController(service, new WorkspaceMapperImpl()))

@@ -74,12 +74,14 @@ abstract class AbstractApiIT {
     }
 
     /**
-     * Empties the workspace, workflow and environment tables in one statement, without re-seeding. The seeded
-     * "Standard Release" workflow and the Global workspace are removed too; tests that need them use
-     * {@code SeededSystemIT}, which never truncates. {@code TRUNCATE} is used instead of {@code deleteAll()} because
-     * the seeded Global row is protected from row deletes by a database trigger.
+     * Empties the feature flag, workspace, workflow and environment tables, without re-seeding. Feature flags are
+     * deleted first, so their shares cascade; the foreign keys from flags to workspaces are NO ACTION and would
+     * otherwise refuse the workspace truncation. The seeded "Standard Release" workflow and the Global workspace are
+     * removed too; tests that need them use {@code SeededSystemIT}, which never truncates. {@code TRUNCATE} is used
+     * instead of {@code deleteAll()} because the seeded Global row is protected from row deletes by a database trigger.
      */
     protected void clearAll() {
+        execute("DELETE FROM feature_flags");
         execute("TRUNCATE TABLE workspaces, workflows, environments CASCADE");
     }
 
