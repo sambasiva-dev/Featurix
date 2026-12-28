@@ -1,6 +1,6 @@
 # featurix-core — evaluation engine and domain models
 
-Path: `server/featurix-core`. No Spring or Reactor dependency; the only compile dependency is JSpecify.
+Path: `server/featurix-core`. No Spring or Reactor dependency. Compile dependencies: JSpecify, and Jackson 3 (`tools.jackson.core:jackson-databind`), added by feature-flag-api for the feature flag value model (design.md, D2).
 
 | Item | Status |
 | :-- | :-- |
@@ -11,4 +11,19 @@ Path: `server/featurix-core`. No Spring or Reactor dependency; the only compile 
 | `io.featurix.core.workflow.Workflow` and `WorkflowStep` records (`Workflow` refuses values outside `WorkflowRules`), `WorkflowSequenceIssue` | live |
 | `io.featurix.core.workflow.WorkflowRules`: name 5 to 35 characters and pattern, description up to 255, sequence two to ten; the only source of these limits | live |
 | `io.featurix.core.workflow`: `WorkflowNotFoundException`, `DuplicateWorkflowNameException`, `ConcurrentWorkflowUpdateException`, `InvalidWorkflowSequenceException`. All extend `io.featurix.core.exception.FeaturixDomainException` | live |
+| `io.featurix.core.workspace.Workspace` and `DefaultWorkflow` records (`Workspace` refuses a name or description that breaks `WorkspaceRules` and any null required value; the reserved name and Global are decided by the service, not the record) | live |
+| `io.featurix.core.workspace.WorkspaceRules`: name 5 to 35 characters and ASCII pattern (`\A` and `\z` anchors), description up to 255 and not blank, NUL refused; `GLOBAL_ID` (fixed UUID, pinned once released), `GLOBAL_NAME` `Global`, `isGlobal(id)`, `isReservedName(name)` (ASCII case-insensitive). Its five limits are copied from `WorkflowRules` on purpose, so the two sets can diverge | live |
+| `io.featurix.core.workspace`: `WorkspaceNotFoundException`, `DuplicateWorkspaceNameException`, `ConcurrentWorkspaceUpdateException`, `ReservedWorkspaceNameException`, `GlobalWorkspaceNameLockedException`, `GlobalWorkspaceDeletionException`, `UnknownDefaultWorkflowException`. All extend `FeaturixDomainException` | live |
+| `io.featurix.core.workflow.WorkflowInUseException` (carries the names of the workspaces that use the workflow as default) | live |
+| `io.featurix.core.workspace.WorkspaceInUseException(workspaceId, flagNames)` (carries the names of the feature flags that block a workspace delete; strings only) | live |
+| `io.featurix.core.featureflag.FeatureFlag` record (uppercases the name with `Locale.ROOT`; refuses values outside `FeatureFlagRules`), `FeatureFlagType` (seven types), `FeatureFlagValue` (per-type validation and normalisation of a Jackson `JsonNode`; compact `toJson()`) | live |
+| `io.featurix.core.featureflag.FeatureFlagRules`: name 3 to 64 characters and pattern, description up to 255, `MAX_SHARED_WORKSPACES` 50; the only source of these limits | live |
+| `io.featurix.core.featureflag.UnixCronExpression`: five fields, hand-written; ranges start at or before end; steps at least 1; day of week 0 to 7 | live |
+| `io.featurix.core.featureflag`: `FeatureFlagNotFoundException`, `DuplicateFeatureFlagNameException`, `ConcurrentFeatureFlagUpdateException`, `FeatureFlagSharingException` (codes `SHARED_WITH_OWNER`, `DUPLICATE`, `GLOBAL_NOT_SHAREABLE`), `FeatureFlagNameClashException`, `UnknownFeatureFlagWorkspaceException`, `FeatureFlagValidationException`; `FieldViolation` record. All exceptions extend `FeaturixDomainException` | live |
 | Evaluation engine | planned |
+
+## Decisions
+
+- **Feature flag value model (feature-flag-api, design.md, D2 Value model and JSONB mapping):** core validates the value once, in `FeatureFlagValue`, and returns the compact JSON that persistence stores. Rejected: typed records per type with parsing in the mapper (validation split across modules); a hand-written JSON parser.
+- **Feature flag rules live only in core (feature-flag-api, design.md, D1 Module placement and packages):** `FeatureFlagRules` is the only source of name, description and share limits. Persistence repeats the name and description rules only as database CHECKs, as a backstop.
+- **Cron validation (feature-flag-api, design.md, D10 Cron validation):** hand-written `UnixCronExpression`. Rejected: `cron-utils` (a new dependency for this grammar); Spring's `CronExpression` (Spring is forbidden in core, and it takes six fields). Open for confirmation: the `a/n` step form (a start followed by a step, to the field's maximum) is the design's reading of the spec, flagged as S7 in `design.md`.

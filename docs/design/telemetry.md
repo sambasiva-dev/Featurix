@@ -16,3 +16,7 @@ Append only. Unmeasured figures are marked TARGET or Pending.
 | Java tests after concurrent-update 409 (8 core, 12 persistence, 45 API unit, 31 API integration) | 96 run, 0 failed, 0 skipped | Observed (reported by the apply session; API unit count matches surefire reports) | 0.1.0-SNAPSHOT, local | 2026-12-26 |
 | Final pre-archive Java tests | 96 run, 0 failed, 0 skipped | Observed (reported by the apply session) | 0.1.0-SNAPSHOT, local | 2026-12-26 |
 | Final pre-archive Playwright end-to-end | 12 of 12 passed | Observed (reported by the apply session) | local | 2026-12-26 |
+| Java tests after feature-flag-api (180 core unit; 2 persistence unit and 61 integration; 220 API unit and 180 integration) | 643 run, 0 failed, 0 errors, 0 skipped | Observed (`./mvnw verify` result recorded in feature-flag-api `test-status.md`) | 0.1.0-SNAPSHOT, local, Testcontainers `postgres:16-alpine` | 2026-12-28 |
+| Feature flag list, 200 rows, filtered, p95 | _pending_ | TARGET < 150 ms (PROPOSED, not agreed; not run) | none | 2026-12-28 |
+| Feature flag create, p95 | _pending_ | TARGET < 100 ms (PROPOSED, not agreed; not run) | none | 2026-12-28 |
+| Feature flag update with a share add into a contended workspace, p95 | _pending_ | TARGET < 250 ms (PROPOSED, not agreed; not run) | none | 2026-12-28 |

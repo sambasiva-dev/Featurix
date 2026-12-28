@@ -4,9 +4,7 @@ import java.util.Arrays;
 import java.util.stream.Collectors;
 
 import io.r2dbc.spi.Connection;
-import io.r2dbc.spi.ConnectionFactory;
 import org.junit.jupiter.api.Tag;
-import org.springframework.beans.factory.annotation.Autowired;
 import reactor.core.publisher.Mono;
 
 /**
@@ -17,36 +15,6 @@ import reactor.core.publisher.Mono;
 abstract class AbstractWorkflowIT extends AbstractApiIT {
 
     protected static final String WORKFLOWS = "/api/v1/workflows";
-
-    @Autowired
-    protected ConnectionFactory connectionFactory;
-
-    /**
-     * Runs a single-value query on a fresh connection and returns the first column of the first row as a long.
-     *
-     * @param sql query returning one bigint
-     * @return the value
-     */
-    protected long scalar(String sql) {
-        return Mono.from(connectionFactory.create())
-                .flatMap(connection -> Mono.from(connection.createStatement(sql).execute())
-                        .flatMap(result -> Mono.from(result.map((row, metadata) -> row.get(0, Long.class))))
-                        .flatMap(value -> Mono.from(connection.close()).thenReturn(value)))
-                .block();
-    }
-
-    /**
-     * Runs a statement that returns no rows, such as DDL or a data change, on a fresh connection.
-     *
-     * @param sql statement to run
-     */
-    protected void execute(String sql) {
-        Mono.from(connectionFactory.create())
-                .flatMap(connection -> Mono.from(connection.createStatement(sql).execute())
-                        .flatMap(result -> Mono.from(result.getRowsUpdated()))
-                        .then(Mono.from(connection.close())))
-                .block();
-    }
 
     /**
      * Opens a connection and starts a transaction on it, so a test can hold row locks while the API works.

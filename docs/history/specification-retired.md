@@ -12,3 +12,6 @@ Superseded journeys, rules and feature rows. Never read for current behaviour.
 - Environments and pipelines header: "Environment management is delivered; promotion pipelines, approval gates, and version history are planned and not built."
 - Business rule BR-01 (amended, same ID; the environment removal part is now subject to BR-14): "A new installation starts with four environments, with these name / description pairs: Dev / Development, Test / Test, Stage / Stage, Production / Production. They can be changed or removed like any other."
 - Feature row: Concurrent-update safety — "in progress — delivered for environments only, when the user states the version they saw"
+
+## Retired by workspace-api (2026-12-28)
+- Business rule BR-21 (superseded by BR-23): "A new installation starts with no workflows."

@@ -49,6 +49,17 @@ public interface WorkflowRepository extends ReactiveCrudRepository<WorkflowEntit
     Flux<WorkflowStepRow> findWithSteps(UUID workflowId);
 
     /**
+     * Locks one workflow row, in shared mode, until the surrounding transaction ends. A concurrent delete of the row
+     * waits, and a delete that already committed is not returned, so a workspace that names this workflow as its
+     * default never points at a workflow that disappears under it.
+     *
+     * @param id workflow identifier
+     * @return the locked row, empty when the workflow does not exist
+     */
+    @Query("SELECT * FROM workflows WHERE id = :id FOR KEY SHARE")
+    Mono<WorkflowEntity> lockById(UUID id);
+
+    /**
      * Deletes every step of a workflow.
      *
      * @param workflowId workflow identifier

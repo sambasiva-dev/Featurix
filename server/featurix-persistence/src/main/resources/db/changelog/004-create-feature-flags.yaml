@@ -1,0 +1,174 @@
+databaseChangeLog:
+  # File number 004 is the fourth changelog file; changeset numbers 008 and 009 are its changesets. 005 to 007 belong to
+  # 003-create-workspaces.yaml, so numbering continues from there. The difference is intentional.
+  #
+  # Order is part of the contract: the flag table first, then the share table that refers to it. Rolling back runs in
+  # reverse: 009 drops feature_flag_shares, then 008 drops feature_flags. That deletes every flag and share.
+
+  - changeSet:
+      id: 008-create-feature-flags
+      author: featurix
+      preConditions:
+        - onFail: HALT
+          onFailMessage: >-
+            Cannot create the feature_flags table because a table with that name already exists. Nothing has been
+            changed. Rename or remove the existing table, then run the migration again.
+          not:
+            - tableExists:
+                tableName: feature_flags
+      changes:
+        - createTable:
+            tableName: feature_flags
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_feature_flags
+                    nullable: false
+              - column:
+                  name: workspace_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: value
+                  type: jsonb
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: feature_flags
+            baseColumnNames: workspace_id
+            constraintName: fk_feature_flags_workspace
+            referencedTableName: workspaces
+            referencedColumnNames: id
+            onDelete: NO ACTION
+        - addUniqueConstraint:
+            tableName: feature_flags
+            columnNames: workspace_id, name
+            constraintName: ux_feature_flags_workspace_name
+        - sql:
+            comment: The stored name is uppercase, 3 to 64 characters, letters and digits with inner hyphens. The API enforces the same rule; the database refuses a bad name from any writer.
+            sql: |-
+              ALTER TABLE feature_flags ADD CONSTRAINT ck_feature_flags_name
+                CHECK (name ~ '^[A-Z0-9][A-Z0-9-]{1,62}[A-Z0-9]$')
+        - sql:
+            comment: A description must contain at least one non-space character.
+            sql: |-
+              ALTER TABLE feature_flags ADD CONSTRAINT ck_feature_flags_description
+                CHECK (description ~ '[^[:space:]]')
+        - sql:
+            comment: The seven type names the API accepts. Per-type value shape is checked by the core, not here.
+            sql: |-
+              ALTER TABLE feature_flags ADD CONSTRAINT ck_feature_flags_type
+                CHECK (type IN ('BOOLEAN', 'ROLE-BASED', 'USER-BASED', 'JWT-CLAIM', 'HTTP-HEADER', 'REQUEST-BODY', 'SCHEDULED'))
+        - sql:
+            comment: A flag value is a JSON object. Its shape is checked by the core.
+            sql: |-
+              ALTER TABLE feature_flags ADD CONSTRAINT ck_feature_flags_value
+                CHECK (jsonb_typeof(value) = 'object')
+      rollback:
+        - dropTable:
+            tableName: feature_flags
+
+  - changeSet:
+      id: 009-create-feature-flag-shares
+      author: featurix
+      changes:
+        - createTable:
+            tableName: feature_flag_shares
+            columns:
+              - column:
+                  name: feature_flag_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: workspace_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: position
+                  type: integer
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: feature_flag_shares
+            columnNames: feature_flag_id, position
+            constraintName: pk_feature_flag_shares
+        - addUniqueConstraint:
+            tableName: feature_flag_shares
+            columnNames: feature_flag_id, workspace_id
+            constraintName: ux_feature_flag_shares_flag_workspace
+        - addForeignKeyConstraint:
+            baseTableName: feature_flag_shares
+            baseColumnNames: feature_flag_id
+            constraintName: fk_feature_flag_shares_flag
+            referencedTableName: feature_flags
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: feature_flag_shares
+            baseColumnNames: workspace_id
+            constraintName: fk_feature_flag_shares_workspace
+            referencedTableName: workspaces
+            referencedColumnNames: id
+            onDelete: NO ACTION
+        - createIndex:
+            tableName: feature_flag_shares
+            indexName: ix_feature_flag_shares_workspace
+            columns:
+              - column:
+                  name: workspace_id
+        - sql:
+            comment: A share position is zero or more; the order of the list is the order of the positions.
+            sql: |-
+              ALTER TABLE feature_flag_shares ADD CONSTRAINT ck_feature_flag_shares_position
+                CHECK (position >= 0)
+        - sql:
+            comment: Global is never a sharing target. The API refuses it first; this refuses it from any writer.
+            sql: |-
+              ALTER TABLE feature_flag_shares ADD CONSTRAINT ck_feature_flag_shares_not_global
+                CHECK (workspace_id <> '01a2b0c4-5b00-7001-9c42-2b6e8d14f0a7'::uuid)
+      rollback:
+        - dropTable:
+            tableName: feature_flag_shares

@@ -29,15 +29,17 @@ function randomFiveCharacterName(): string {
 test.describe('fresh system', () => {
   test.skip(process.env.E2E_FRESH_DB !== '1', 'set E2E_FRESH_DB=1 for a freshly migrated database');
 
-  test('a fresh system lists no workflows', async ({ request }) => {
-    // GIVEN a freshly migrated deployment with no workflow created yet
+  test('a fresh system lists only Standard Release', async ({ request }) => {
+    // GIVEN a freshly migrated deployment, whose only workflow is the seeded Standard Release
     // WHEN an anonymous client lists workflows
     const response = await request.get(WORKFLOWS);
 
-    // THEN the response is 200 with an empty JSON array
+    // THEN the response is 200 with exactly one workflow, Standard Release
+    // SPEC workflows / List workflows (seeded Standard Release), S08
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toContain('application/json');
-    expect(await response.json()).toEqual([]);
+    const listed = (await response.json()) as Workflow[];
+    expect(listed.map((workflow) => workflow.name)).toEqual(['Standard Release']);
   });
 });
 

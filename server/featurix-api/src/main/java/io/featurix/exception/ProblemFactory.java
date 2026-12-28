@@ -1,5 +1,6 @@
 package io.featurix.exception;
 
+import io.featurix.core.workspace.WorkspaceRules;
 import java.net.URI;
 import java.util.List;
 
@@ -61,8 +62,20 @@ public final class ProblemFactory {
      * @return problem details
      */
     public static ProblemDetail notFound(ServerWebExchange exchange, String resource) {
+        return notFound(exchange, resource, null);
+    }
+
+    /**
+     * Creates a 404 problem for a resource that does not exist, naming the field that referred to it.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param resource lower-case resource label
+     * @param errors field-level errors naming the reference that matched nothing, or {@code null} for none
+     * @return problem details
+     */
+    public static ProblemDetail notFound(ServerWebExchange exchange, String resource, List<FieldError> errors) {
         return create(exchange, HttpStatus.NOT_FOUND, resource + "-not-found", capitalized(resource) + " not found",
-                "The requested " + resource + " does not exist.", null);
+                "The requested " + resource + " does not exist.", errors);
     }
 
     /**
@@ -76,6 +89,77 @@ public final class ProblemFactory {
     public static ProblemDetail environmentInUse(ServerWebExchange exchange, List<String> workflowNames) {
         return create(exchange, HttpStatus.CONFLICT, "environment-in-use", "Environment in use",
                 "The environment is used by these workflows: " + String.join(", ", workflowNames) + ".", null);
+    }
+
+    /**
+     * Creates a 409 problem for a delete of a workflow that is the default workflow of one or more workspaces.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param workspaceNames names of the workspaces that use the workflow as their default
+     * @return problem details
+     */
+    public static ProblemDetail workflowInUse(ServerWebExchange exchange, List<String> workspaceNames) {
+        return create(exchange, HttpStatus.CONFLICT, "workflow-in-use", "Workflow in use",
+                "The workflow is the default workflow of these workspaces: " + String.join(", ", workspaceNames) + ".",
+                null);
+    }
+
+    /**
+     * Creates a 409 problem for a delete of a workspace that still owns, or has shared into it, one or more feature
+     * flags. The detail names those flags by their stored names.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param flagNames stored names of the feature flags that use the workspace
+     * @return problem details
+     */
+    public static ProblemDetail workspaceInUse(ServerWebExchange exchange, List<String> flagNames) {
+        return create(exchange, HttpStatus.CONFLICT, "workspace-in-use", "Workspace in use",
+                "The workspace is in use by these feature flags: " + String.join(", ", flagNames) + ".", null);
+    }
+
+    /**
+     * Creates a 409 problem for a feature flag name that a workspace would see twice. Nothing was changed.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param name stored, uppercase feature flag name that clashes
+     * @return problem details
+     */
+    public static ProblemDetail featureFlagNameClash(ServerWebExchange exchange, String name) {
+        return create(exchange, HttpStatus.CONFLICT, "feature-flag-name-clash", "Feature flag name clash",
+                "A workspace would see the feature flag name " + name + " twice. Nothing was changed.", null);
+    }
+
+    /**
+     * Creates a 409 problem for a workspace that tries to take the reserved name of Global.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail reservedName(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "workspace-name-reserved", "Reserved workspace name",
+                "The name " + WorkspaceRules.GLOBAL_NAME + " is reserved.", null);
+    }
+
+    /**
+     * Creates a 409 problem for an update that tries to change the name of the Global workspace.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail globalNameLocked(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "workspace-name-locked", "Workspace name locked",
+                "The name of the " + WorkspaceRules.GLOBAL_NAME + " workspace cannot be changed.", null);
+    }
+
+    /**
+     * Creates a 409 problem for a delete that targets the Global workspace.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail globalDeletion(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "global-workspace-undeletable", "Global workspace undeletable",
+                "The " + WorkspaceRules.GLOBAL_NAME + " workspace cannot be deleted.", null);
     }
 
     /**

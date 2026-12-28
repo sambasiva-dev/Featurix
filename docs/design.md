@@ -22,7 +22,7 @@
 
 ```mermaid
 flowchart LR
-    Client([API client]) -->|"manages environments and workflows over HTTP, unauthenticated"| Featurix["Featurix platform<br/>environment and workflow management live"]
+    Client([API client]) -->|"manages environments, workflows, workspaces and feature flags over HTTP, unauthenticated"| Featurix["Featurix platform<br/>environment, workflow, workspace and feature flag management live"]
     Engineer([Engineering team]) -.->|"PLANNED: defines and promotes features"| Featurix
     Auditor([Auditor]) -.->|"PLANNED: reviews change history"| Featurix
     App([Application using feature decisions]) -.->|"PLANNED: requests feature decisions"| Featurix
@@ -34,7 +34,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client([API client]) -->|"HTTP /api/v1/environments and /api/v1/workflows, port 8080"| Api
+    Client([API client]) -->|"HTTP /api/v1/environments, /api/v1/workflows, /api/v1/workspaces and /api/v1/features, port 8080"| Api
     subgraph Jvm ["featurix-api process"]
         Api["featurix-api<br/>Spring WebFlux REST API"]
         Persistence["featurix-persistence<br/>R2DBC repositories + Liquibase changelog"]

@@ -18,7 +18,17 @@ Contract: `docs/api/featurix.openapi.yaml`.
 | `/api/v1/workflows` | POST | 201 with `Location`, `ETag`; 400, 409 | live |
 | `/api/v1/workflows/{workflowId}` | GET | 200 with `ETag`; 400, 404 | live |
 | `/api/v1/workflows/{workflowId}` | PUT | Optional `If-Match`; 200 with `ETag`; 400, 404, 409, 412 | live |
-| `/api/v1/workflows/{workflowId}` | DELETE | Optional `If-Match`; 204; 400, 404, 412 | live |
+| `/api/v1/workflows/{workflowId}` | DELETE | Optional `If-Match`; 204; 400, 404, 409 (`workflow-in-use` while a workspace uses it as default; concurrent update conflict), 412 | live |
+| `/api/v1/workspaces` | GET | 200 array ordered by name ignoring case, no paging | live |
+| `/api/v1/workspaces` | POST | 201 with `Location`, `ETag`; 400 (incl. `UNKNOWN_WORKFLOW`), 409 (reserved name, duplicate) | live |
+| `/api/v1/workspaces/{workspaceId}` | GET | 200 with `ETag`; 400, 404 | live |
+| `/api/v1/workspaces/{workspaceId}` | PUT | Optional `If-Match`; 200 with `ETag`; 400, 404, 409 (Global name locked, reserved, duplicate, concurrent update), 412 | live |
+| `/api/v1/workspaces/{workspaceId}` | DELETE | Optional `If-Match`; 204; 400, 404, 409 (Global; `workspace-in-use` while the workspace owns or has shared into it a feature flag; concurrent update conflict), 412 | live |
+| `/api/v1/features` | GET | 200 array ordered by name; optional `workspaceName` (default Global, matched ignoring letter case); 400 (`INVALID`, empty name); 404 (`UNKNOWN_WORKSPACE`, unknown name); no paging | live |
+| `/api/v1/features` | POST | 201 with `Location`, `ETag` `"1"`; 400, 409 (`feature-flag-name-clash`, duplicate name) | live |
+| `/api/v1/features/{featureId}` | GET | 200 with `ETag`; 400, 404 | live |
+| `/api/v1/features/{featureId}` | PUT | Optional `If-Match`; 200 with `ETag` (incremented); 400, 404, 409, 412 | live |
+| `/api/v1/features/{featureId}` | DELETE | 405; deletion is not offered (proposal.md, accepted choices) | live |
 
 ## Flow
 
@@ -36,15 +46,40 @@ Contract: `docs/api/featurix.openapi.yaml`.
 - Workflow reads (list and get): one statement joins each workflow with its steps and the current names of their environments. The join is inner, which is safe because the foreign key forbids a step without an environment.
 - Workflow create and update run in one transaction, so a failed step insert rolls back the workflow row. Update without `If-Match` retries up to 10 times outside the transaction, then 409 `Concurrent update conflict`. Steps are written by `WorkflowStepWriter` in one multi-row insert.
 - Environment delete: a foreign-key violation that `WorkflowStepForeignKey` recognises (SQLSTATE 23503, constraint `fk_workflow_steps_environment`) is translated in `EnvironmentService` into `EnvironmentInUseException` (409). The detail names the workflows from `WorkflowService.namesUsingEnvironment`, so the environment feature reads no workflow storage. Other integrity failures reach the 500 handler.
+- `WorkspaceController` (HTTP, `ETag`) → `WorkspaceService` (precedence, transaction, retry, Global rule) →
+  `WorkspaceRepository` and `WorkflowRepository.lockById`. Create and update run in one transaction and lock the default
+  workflow (`FOR KEY SHARE`) before writing the workspace row. An unknown default workflow is 400 `UNKNOWN_WORKFLOW`; the
+  reserved name `Global` in any ASCII case is 409, checked after the lock.
+- Workspace update order: malformed `If-Match` (412), find (404), `If-Match` mismatch (412), lock workflow (400), Global
+  name locked (409), reserved name for another workspace (409), save (duplicate 409). Without `If-Match`, a lost race
+  repeats the attempt, each in its own transaction, up to 10 retries after the first attempt (11 transactions), then 409
+  `Concurrent update conflict` naming no workspace.
+- Workspace reads (list and get) join `workflows` in one statement for the current default name, so a workflow rename
+  changes no workspace row, `ETag` or `updatedAt`.
+- Workspace delete: a Global delete is refused after the find and `If-Match` checks, and no `DELETE` is issued for it.
+  Any other delete is one statement; zero rows give 404 or 412 through `missingOrStale`. A workspace delete never touches
+  its workflow.
+- Feature flags: `FeatureFlagController` (HTTP, `ETag`, `If-Match`) → `FeatureFlagService` → `FeatureFlagRepository`, `FeatureFlagShareWriter` and `WorkspaceRepository` (`findByNameLower`, `lockAllByIdIn`). `FeatureFlagMapper` (MapStruct) groups the flat rows by flag. The body is validated by core (`FeatureFlag.fromJson`, including the 50-entry cap) inside the service, so the controller holds no rule.
+- Feature flag create and update: one `TransactionalOperator` transaction per attempt. Order: body validation (core); malformed `If-Match` (412, before any lookup); flag lookup (404); stale `If-Match` (412); workspace locks per the D4 lock sets (unknown workspace 400); version re-read (a change is a stale tag); sharing rules (400: `SHARED_WITH_OWNER`, `DUPLICATE`, `GLOBAL_NOT_SHAREABLE`); visible-name query (409 `feature-flag-name-clash`); `save` with `@Version`; then `FeatureFlagShareWriter.replace`. Without `If-Match`, a stale version repeats the attempt, up to 10 retries (11 attempts), then 409 `Concurrent update conflict`.
+- Create skips the share write when no shares are submitted. An update with no `status` keeps the stored status (`FeatureFlagService.effective`).
+- Workspace delete refused by a flag: `WorkspaceService.delete` checks as before (malformed `If-Match`, find, stale `If-Match`, Global), then one `DELETE`. On SQLSTATE 23503 for `fk_feature_flags_workspace` or `fk_feature_flag_shares_workspace` (`FeatureFlagWorkspaceForeignKey`), it calls `FeatureFlagService.namesUsingWorkspace(id)`. If names are found, it throws `WorkspaceInUseException` (409 `workspace-in-use`, detail names every flag, ordered by name). If none are found (a concurrent unshare or move), the whole delete repeats: 10 retries after the first attempt, then 409 `Concurrent update conflict` naming no flag. The workspace is not deleted on either refusal. Test evidence: `WorkspaceFeatureFlagDeleteIT` and `WorkspaceDeleteFeatureFlagTest`.
+- Feature flag filter: an absent `workspaceName` resolves to Global by `WorkspaceRules.GLOBAL_ID`; a present one resolves through `findByNameLower`; an empty one is 400 `INVALID` on `workspaceName`; no match is 404 `UNKNOWN_WORKSPACE` on `workspaceName` (I1). Then one statement (`findFlagsUsingWorkspace`).
+- Workflow delete: one `DELETE`. A foreign-key violation that `WorkspaceDefaultWorkflowForeignKey` recognises
+  (`fk_workspaces_default_workflow`) is translated through `WorkspaceService.namesUsingWorkflow` into
+  `WorkflowInUseException` (409, naming every workspace). If no workspace is found any more, the delete repeats up to 10
+  retries (11 attempts), then 409 `Concurrent update conflict`. Other integrity failures reach the 500 handler. The
+  workflow feature reads no workspace table.
+- A database refusal of the Global rules by a writer that is not the API is not mapped and reaches the 500 handler with
+  the request id. The service decides every case the API can reach first.
 - `If-Match` parsing is shared in `io.featurix.http.IfMatchHeader`; the caller supplies its exception, and `PreconditionFailedException(resource)` names the resource in the 412 text.
 
 ## Shared web plumbing (`io.featurix.exception`, `io.featurix.config`)
 
 - `ApiExceptionHandler` (dispatcher only), `FieldErrors` and `InputErrors` (field rules), `ProblemFactory` (resource label), `FieldError`: problem+json with field codes `REQUIRED`,
-  `INVALID_LENGTH`, `MAX_LENGTH`, `UNKNOWN_PROPERTY`, `INVALID_FORMAT`, `INVALID_UUID` (`INVALID` fallback).
+  `INVALID_LENGTH`, `MAX_LENGTH`, `UNKNOWN_PROPERTY`, `INVALID_FORMAT`, `INVALID_UUID`, `UNKNOWN_WORKFLOW`, and for feature flags `UNKNOWN_WORKSPACE`, `SHARED_WITH_OWNER`, `GLOBAL_NOT_SHAREABLE` and `DUPLICATE` (sharing), with `INVALID` fallback.
   Unsupported media type returns 400; other `ResponseStatusException`s keep their status.
 - `WebJsonConfiguration`: strict Jackson 3 codecs.
-- `ApiExceptionHandler` imports environment and workflow exceptions, so a new feature adds its mappings there. Validation messages are chosen by request type (the bound target, not the binding name), because workflow limits differ from environment limits. Limits come from `WorkflowRules`.
+- `ApiExceptionHandler` imports environment, workflow, workspace and feature flag exceptions, so a new feature adds its mappings there. Validation messages are chosen by request type (the bound target, not the binding name), because workflow limits differ from environment limits. Limits come from `WorkflowRules` for workflows and `WorkspaceRules` for workspaces. A workspace request uses the workflow message set, because the five limits are equal today; the choice follows the request type, not the constants.
 - Shared helpers: `io.featurix.http.ETag` (quoted `ETag`), `io.featurix.common.Identifiers` (UUIDv7), `io.featurix.common.Timestamps.nowMicros(clock)`. Both services and both controllers use them.
 - Unhandled errors are logged with `requestId` (`exchange.getRequest().getId()`), method and path.
 
@@ -53,3 +88,22 @@ Contract: `docs/api/featurix.openapi.yaml`.
 - Concrete `EnvironmentService`. Rejected: an interface with one implementation, or logic in the controller.
 - Concrete `WorkflowService` with an injected `TransactionalOperator`, not `@Transactional`: the class is `final` and cannot be proxied, and the retry order would be hidden. Rejected: one data-modifying CTE (cannot lock then validate), `uuid[]` steps (no foreign key).
 - Environment update re-reads on every retry (`Mono.defer`), kept after review: a test counts the reads. Rejected: removing the defer.
+- Workspace save locks its default workflow (`lockById`, `FOR KEY SHARE`) before writing the workspace row, and workflow delete reacts to the foreign key instead of checking usage first. Rejected: a usage check before delete (a save can commit in between), `SERIALIZABLE`, a table or advisory lock, and `WorkflowService` reading `WorkspaceRepository` directly. Dependencies: `WorkflowService` → `WorkspaceService` and `WorkspaceService` → `WorkflowRepository`; there is no cycle.
+- The Global workspace is guarded in the service and in the database. The database is the backstop for other writers; the service decides first, so the database refusal is never mapped. Rejected: an `is_global` column (one more invariant to protect) and application-only protection (a SQL client could rename or delete Global).
+- **Feature flag package and service (feature-flag-api, design.md, D1 Module placement and packages):** `io.featurix.featureflag.{controller,service,mapper,dto}`, with a concrete `FeatureFlagService`. Rejected: an interface with one implementation; a `flags` package (inconsistent with the live features); value validation in the API mapper.
+- **Feature flag write locks and version guard (feature-flag-api, design.md, D4 Concurrency: lock sets, version guard, and the races):** lock sets per path, taken before any check; the flag is re-read and guarded by its version; checks are fresh statements. Race evidence: RACE-01 to RACE-10 in `FeatureFlagConcurrencyIT`, which hold locks, poll with bounds and assert allowed outcome sets. RACE-08 expects the submitted name and version 3 (decided by the user; `mutation-results.md`). Rejected: `FOR UPDATE` on the flag row first; advisory locks; re-checking after commit.
+- **Visible-name check and error precedence (feature-flag-api, design.md, D3 Name uniqueness: visible-name rule, D9 Error precedence in code):** the body is checked first, then the unknown workspace (400), the sharing rules (400), and the visible-name check (409). Sharing rules run after the existence check, because the spec puts unknown workspace first. Rejected: sharing rules in core.
+- **Update semantics (feature-flag-api, design.md, D7 Update, ETag and If-Match, F2, F3):** a malformed `If-Match` is 412 before any lookup (F3). When the owner or name changes, every kept share is re-checked against the new owner and the visible-name rule (F2). The update is a full replacement of the body, and the share list is replaced with it.
+- **Workspace delete reacts to the foreign key (feature-flag-api, design.md, D6 Workspace delete refusal path, F4):** no usage check before delete. Rejected: a usage check before delete (a write can commit in between); `WorkspaceService` reading flag tables directly. The dependency runs `WorkspaceService` → `FeatureFlagService` → repositories, with no cycle.
+- **Filter query in one statement (feature-flag-api, design.md, D8 Filter query):** the flags are the union of owned and shared-in ids, joined to all shares, ordered by `name COLLATE "C"`, then position. Rejected: two statements (kept as the fallback if the joined plan is poor).
+- **Authentication (feature-flag-api, proposal.md, accepted risk):** feature flag endpoints are unauthenticated. `FeatureFlagAnonymousAccessIT` (FIT-ANON-01, FIT-ANON-02) passes while that holds, and is expected to change when authentication lands.
+
+### Known gaps
+
+- **Unpaged list (performance-test):** `GET /api/v1/features` has no paging. The performance-test artifact sets a PROPOSED p95 for a 200-row filtered list and has not run it. Volumes of 1,000 and 10,000 flags are not measured.
+- **256 KB body limit, location unconfirmed (S92, HTTP-42):** the spec's 256 KB limit has no setting in `server/featurix-api/src/main`. `HTTP-42` asserts only a 4xx for a body of about 300 KB.
+- **Empty `workspaceName` code (S9, SVC-39, HTTP-49):** the code is `INVALID`, pending the owner's decision. Both tests are partial until it is decided.
+- **Retry exhaustion is mechanism-only (S76, SVC-20; W9, WS-09, WS-10):** the 11-attempt and generic-409 paths use stubs. The real race is covered by RACE-06 and RACE-07.
+- **Mutation (d) not detected by FIT-UNIQ-10:** the test does not reach the visible-name query under that mutation. `PIT-VIS-03` detects it. The test is kept, not weakened.
+- **Rolling deploy window:** an older instance that deletes a workspace owning a flag answers 500, because it does not map the 23503. The window is the older instances' lifetime after the first flag exists.
+- **Accepted: unauthenticated writes (FIT-ANON-01, FIT-ANON-02).** Any caller can create, rename, share or move a flag until authentication lands.

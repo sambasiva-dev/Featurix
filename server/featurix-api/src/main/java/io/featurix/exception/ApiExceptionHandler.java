@@ -7,10 +7,27 @@ import io.featurix.core.environment.ConcurrentEnvironmentUpdateException;
 import io.featurix.core.environment.DuplicateEnvironmentNameException;
 import io.featurix.core.environment.EnvironmentInUseException;
 import io.featurix.core.environment.EnvironmentNotFoundException;
+import io.featurix.core.featureflag.ConcurrentFeatureFlagUpdateException;
+import io.featurix.core.featureflag.DuplicateFeatureFlagNameException;
+import io.featurix.core.featureflag.FeatureFlagNameClashException;
+import io.featurix.core.featureflag.FeatureFlagNotFoundException;
+import io.featurix.core.featureflag.FeatureFlagSharingException;
+import io.featurix.core.featureflag.FeatureFlagValidationException;
+import io.featurix.core.featureflag.UnknownFeatureFlagWorkspaceException;
+import io.featurix.core.featureflag.UnknownWorkspaceNameException;
 import io.featurix.core.workflow.ConcurrentWorkflowUpdateException;
 import io.featurix.core.workflow.DuplicateWorkflowNameException;
 import io.featurix.core.workflow.InvalidWorkflowSequenceException;
+import io.featurix.core.workflow.WorkflowInUseException;
 import io.featurix.core.workflow.WorkflowNotFoundException;
+import io.featurix.core.workspace.ConcurrentWorkspaceUpdateException;
+import io.featurix.core.workspace.DuplicateWorkspaceNameException;
+import io.featurix.core.workspace.GlobalWorkspaceDeletionException;
+import io.featurix.core.workspace.GlobalWorkspaceNameLockedException;
+import io.featurix.core.workspace.ReservedWorkspaceNameException;
+import io.featurix.core.workspace.UnknownDefaultWorkflowException;
+import io.featurix.core.workspace.WorkspaceInUseException;
+import io.featurix.core.workspace.WorkspaceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.codec.DecodingException;
@@ -38,6 +55,8 @@ public class ApiExceptionHandler {
 
     private static final String ENVIRONMENT = "environment";
     private static final String WORKFLOW = "workflow";
+    private static final String WORKSPACE = "workspace";
+    private static final String FEATURE_FLAG = "feature-flag";
 
     /**
      * Maps Bean Validation failures on a request body to a 400 problem with field errors.
@@ -120,6 +139,98 @@ public class ApiExceptionHandler {
     }
 
     /**
+     * Maps a default workflow that does not exist to a 400 problem naming the field.
+     *
+     * @param exception unknown default workflow exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UnknownDefaultWorkflowException.class)
+    public ResponseEntity<ProblemDetail> handleUnknownDefaultWorkflow(UnknownDefaultWorkflowException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
+                "defaultWorkflowId", "UNKNOWN_WORKFLOW", "No workflow exists with this identifier."))));
+    }
+
+    /**
+     * Maps a workspace that would take the reserved name of Global to a 409 problem.
+     *
+     * @param exception reserved name exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(ReservedWorkspaceNameException.class)
+    public ResponseEntity<ProblemDetail> handleReservedName(ReservedWorkspaceNameException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.reservedName(exchange));
+    }
+
+    /**
+     * Maps a workspace update that kept losing to concurrent changes to a 409 problem the client may retry.
+     *
+     * @param exception concurrent workspace update exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(ConcurrentWorkspaceUpdateException.class)
+    public ResponseEntity<ProblemDetail> handleConcurrentWorkspaceUpdate(ConcurrentWorkspaceUpdateException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.concurrentUpdate(exchange, WORKSPACE));
+    }
+
+    /**
+     * Maps a workspace name already used by another workspace, ignoring case, to a 409 problem.
+     *
+     * @param exception duplicate workspace name exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(DuplicateWorkspaceNameException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateWorkspaceName(DuplicateWorkspaceNameException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.nameConflict(exchange, WORKSPACE));
+    }
+
+    /**
+     * Maps an update that tries to rename the Global workspace to a 409 problem.
+     *
+     * @param exception Global name locked exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(GlobalWorkspaceNameLockedException.class)
+    public ResponseEntity<ProblemDetail> handleGlobalNameLocked(GlobalWorkspaceNameLockedException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.globalNameLocked(exchange));
+    }
+
+    /**
+     * Maps a delete of the Global workspace to a 409 problem.
+     *
+     * @param exception Global deletion exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(GlobalWorkspaceDeletionException.class)
+    public ResponseEntity<ProblemDetail> handleGlobalDeletion(GlobalWorkspaceDeletionException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.globalDeletion(exchange));
+    }
+
+    /**
+     * Maps an unknown workspace to a 404 problem.
+     *
+     * @param exception workspace not found exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(WorkspaceNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleWorkspaceNotFound(WorkspaceNotFoundException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, WORKSPACE));
+    }
+
+    /**
      * Maps an unknown workflow to a 404 problem.
      *
      * @param exception workflow not found exception
@@ -173,6 +284,33 @@ public class ApiExceptionHandler {
     }
 
     /**
+     * Maps a delete of a workflow that is the default workflow of a workspace to a 409 problem naming the workspaces.
+     *
+     * @param exception workflow in use exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(WorkflowInUseException.class)
+    public ResponseEntity<ProblemDetail> handleWorkflowInUse(WorkflowInUseException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.workflowInUse(exchange, exception.workspaceNames()));
+    }
+
+    /**
+     * Maps a delete of a workspace that still owns or has shared into it a feature flag to a 409 problem naming those
+     * flags.
+     *
+     * @param exception workspace in use exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(WorkspaceInUseException.class)
+    public ResponseEntity<ProblemDetail> handleWorkspaceInUse(WorkspaceInUseException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.workspaceInUse(exchange, exception.flagNames()));
+    }
+
+    /**
      * Maps a duplicate workflow name, ignoring case, to a 409 problem.
      *
      * @param exception duplicate workflow name exception
@@ -222,6 +360,125 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> handlePreconditionFailed(PreconditionFailedException exception,
             ServerWebExchange exchange) {
         return problemResponse(ProblemFactory.preconditionFailed(exchange, exception.resource()));
+    }
+
+    /**
+     * Maps feature flag field rules that failed to a 400 problem with one field error per broken rule.
+     *
+     * @param exception feature flag validation exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(FeatureFlagValidationException.class)
+    public ResponseEntity<ProblemDetail> handleFeatureFlagValidation(FeatureFlagValidationException exception,
+            ServerWebExchange exchange) {
+        List<FieldError> errors = exception.violations().stream()
+                .map(violation -> new FieldError(violation.field(), violation.code(), violation.message()))
+                .toList();
+        return problemResponse(ProblemFactory.validationFailed(exchange, errors));
+    }
+
+    /**
+     * Maps a sharing rule broken by one entry of {@code sharedWorkspaces} to a 400 problem naming that entry.
+     *
+     * @param exception feature flag sharing exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(FeatureFlagSharingException.class)
+    public ResponseEntity<ProblemDetail> handleFeatureFlagSharing(FeatureFlagSharingException exception,
+            ServerWebExchange exchange) {
+        String message = switch (exception.code()) {
+            case SHARED_WITH_OWNER -> "The owning workspace cannot also be a sharing target.";
+            case DUPLICATE -> "This workspace is already in the sharing list.";
+            case GLOBAL_NOT_SHAREABLE -> "The Global workspace cannot be a sharing target.";
+        };
+        return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
+                "sharedWorkspaces[" + exception.index() + "]", exception.code().name(), message))));
+    }
+
+    /**
+     * Maps a workspace named by a feature flag that does not exist to a 400 problem naming the field, with the index
+     * of the entry when the field is a list.
+     *
+     * @param exception unknown feature flag workspace exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UnknownFeatureFlagWorkspaceException.class)
+    public ResponseEntity<ProblemDetail> handleUnknownFeatureFlagWorkspace(
+            UnknownFeatureFlagWorkspaceException exception, ServerWebExchange exchange) {
+        String field = exception.index().isPresent()
+                ? exception.field() + "[" + exception.index().getAsInt() + "]"
+                : exception.field();
+        return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
+                field, "UNKNOWN_WORKSPACE", "No workspace matches this value."))));
+    }
+
+    /**
+     * Maps a {@code workspaceName} filter that matches no workspace to a 404 workspace problem naming the field.
+     *
+     * @param exception unknown workspace name exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UnknownWorkspaceNameException.class)
+    public ResponseEntity<ProblemDetail> handleUnknownWorkspaceName(UnknownWorkspaceNameException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, WORKSPACE, List.of(new FieldError(
+                "workspaceName", "UNKNOWN_WORKSPACE", "No workspace matches this value."))));
+    }
+
+    /**
+     * Maps a feature flag name that a workspace would see twice to a 409 problem naming the clash.
+     *
+     * @param exception name clash exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(FeatureFlagNameClashException.class)
+    public ResponseEntity<ProblemDetail> handleFeatureFlagNameClash(FeatureFlagNameClashException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.featureFlagNameClash(exchange, exception.name()));
+    }
+
+    /**
+     * Maps a feature flag owned-name duplicate found by the database to the same 409 problem as a name clash.
+     *
+     * @param exception duplicate feature flag name exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(DuplicateFeatureFlagNameException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateFeatureFlagName(DuplicateFeatureFlagNameException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.featureFlagNameClash(exchange, exception.name()));
+    }
+
+    /**
+     * Maps an unknown feature flag to a 404 problem.
+     *
+     * @param exception feature flag not found exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(FeatureFlagNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleFeatureFlagNotFound(FeatureFlagNotFoundException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, FEATURE_FLAG));
+    }
+
+    /**
+     * Maps a feature flag update that kept losing to concurrent changes to a 409 problem the client may retry.
+     *
+     * @param exception concurrent feature flag update exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(ConcurrentFeatureFlagUpdateException.class)
+    public ResponseEntity<ProblemDetail> handleConcurrentFeatureFlagUpdate(
+            ConcurrentFeatureFlagUpdateException exception, ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.concurrentUpdate(exchange, FEATURE_FLAG));
     }
 
     /**

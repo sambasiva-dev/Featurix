@@ -1,0 +1,180 @@
+databaseChangeLog:
+  # File number 003 is the third changelog file; changeset numbers 004 to 007 are its changesets. 001 and 002 seed
+  # environments and create workflows, so numbering continues from 003-create-workflows. The difference is intentional.
+  #
+  # Order is part of the contract: the table first, then the seeds in dependency order (the workflow before the Global
+  # workspace that points at it), and the Global guard trigger last. Rolling back runs in reverse: 007 drops the
+  # trigger, 006 deletes the Global row (no trigger is left to refuse it), 005 deletes Standard Release (refused while
+  # a user workspace still uses it), and 004 drops the table.
+
+  - changeSet:
+      id: 004-create-workspaces
+      author: featurix
+      changes:
+        - createTable:
+            tableName: workspaces
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_workspaces
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(35)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: default_workflow_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: workspaces
+            baseColumnNames: default_workflow_id
+            constraintName: fk_workspaces_default_workflow
+            referencedTableName: workflows
+            referencedColumnNames: id
+            onDelete: NO ACTION
+        - createIndex:
+            tableName: workspaces
+            indexName: ix_workspaces_default_workflow
+            columns:
+              - column:
+                  name: default_workflow_id
+        - sql:
+            comment: Case-insensitive name uniqueness, ASCII names compared under the C collation.
+            sql: CREATE UNIQUE INDEX ux_workspaces_name_lower ON workspaces (lower(name COLLATE "C"))
+        - sql:
+            comment: The name rules the API enforces, repeated so the database refuses a bad name from any writer.
+            sql: |-
+              ALTER TABLE workspaces ADD CONSTRAINT ck_workspaces_name
+                CHECK (char_length(name) BETWEEN 5 AND 35 AND name ~ '^[A-Za-z0-9]([A-Za-z0-9 -]*[A-Za-z0-9])?$')
+        - sql:
+            comment: A description must contain at least one non-space character.
+            sql: |-
+              ALTER TABLE workspaces ADD CONSTRAINT ck_workspaces_description
+                CHECK (description ~ '[^[:space:]]')
+        - sql:
+            comment: The Global name is exactly Global for the Global row and reserved, in any ASCII case, for all others.
+            sql: |-
+              ALTER TABLE workspaces ADD CONSTRAINT ck_workspaces_global_name
+                CHECK (CASE WHEN id = '01a2b0c4-5b00-7001-9c42-2b6e8d14f0a7'::uuid
+                            THEN name COLLATE "C" = 'Global'
+                            ELSE lower(name COLLATE "C") <> 'global' END)
+      rollback:
+        - dropTable:
+            tableName: workspaces
+
+  - changeSet:
+      id: 005-seed-standard-release-workflow
+      author: featurix
+      preConditions:
+        # One HALT for both checks: Liquibase allows a single onFail per precondition block. The message names both
+        # causes so the operator can fix either one, and nothing in this changeset has run when it stops.
+        - onFail: HALT
+          onFailMessage: >-
+            Cannot seed the Standard Release workflow. Either a workflow named Standard Release (in any letter case)
+            already exists, so rename it, or one of the seeded environments Dev, Test, Stage or Production is missing,
+            so restore it with its fixed identifier. Then run the migration again. Nothing has been changed.
+          and:
+            - sqlCheck:
+                expectedResult: 0
+                sql: SELECT count(*) FROM workflows WHERE lower(name COLLATE "C") = 'standard release'
+            - sqlCheck:
+                expectedResult: 4
+                sql: >-
+                  SELECT count(*) FROM environments WHERE id IN (
+                    '01a2afa5-ac00-7000-9573-f3341b7b3b4e',
+                    '01a2afa5-ac00-7001-a92d-4138eb8e064e',
+                    '01a2afa5-ac00-7002-b05d-01cc00614e28',
+                    '01a2afa5-ac00-7003-84c3-8b15867ab5b4')
+      changes:
+        - sql:
+            comment: The Standard Release workflow, pinned identifier, fixed timestamp, version 1.
+            sql: |-
+              INSERT INTO workflows (id, name, description, version, created_at, updated_at)
+              VALUES ('01a2b0c4-5b00-7fd4-b857-804c0e29542d', 'Standard Release',
+                      'Default propagation path from Dev to Production', 1,
+                      '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z')
+        - sql:
+            comment: Steps in order, positions 0 to 3, the seeded environments Dev, Test, Stage and Production.
+            sql: |-
+              INSERT INTO workflow_steps (workflow_id, position, environment_id) VALUES
+                ('01a2b0c4-5b00-7fd4-b857-804c0e29542d', 0, '01a2afa5-ac00-7000-9573-f3341b7b3b4e'),
+                ('01a2b0c4-5b00-7fd4-b857-804c0e29542d', 1, '01a2afa5-ac00-7001-a92d-4138eb8e064e'),
+                ('01a2b0c4-5b00-7fd4-b857-804c0e29542d', 2, '01a2afa5-ac00-7002-b05d-01cc00614e28'),
+                ('01a2b0c4-5b00-7fd4-b857-804c0e29542d', 3, '01a2afa5-ac00-7003-84c3-8b15867ab5b4')
+      rollback:
+        # Steps go by cascade (fk_workflow_steps_workflow). Fails, by design, while a workspace still uses it.
+        - sql:
+            sql: DELETE FROM workflows WHERE id = '01a2b0c4-5b00-7fd4-b857-804c0e29542d'
+
+  - changeSet:
+      id: 006-seed-global-workspace
+      author: featurix
+      changes:
+        - sql:
+            comment: The Global workspace for the whole organization, using the fixed identifier and the seeded workflow.
+            sql: |-
+              INSERT INTO workspaces (id, name, description, default_workflow_id, version, created_at, updated_at)
+              VALUES ('01a2b0c4-5b00-7001-9c42-2b6e8d14f0a7', 'Global',
+                      'Shared by the whole organization', '01a2b0c4-5b00-7fd4-b857-804c0e29542d', 1,
+                      '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z')
+      rollback:
+        - sql:
+            sql: DELETE FROM workspaces WHERE id = '01a2b0c4-5b00-7001-9c42-2b6e8d14f0a7'
+
+  - changeSet:
+      id: 007-guard-global-workspace
+      author: featurix
+      changes:
+        - sql:
+            comment: Refuses deleting the Global row and changing its identifier, from any writer.
+            splitStatements: false
+            sql: |-
+              CREATE OR REPLACE FUNCTION guard_global_workspace() RETURNS trigger AS $$
+              BEGIN
+                IF OLD.id = '01a2b0c4-5b00-7001-9c42-2b6e8d14f0a7'::uuid
+                   AND (TG_OP = 'DELETE' OR NEW.id <> OLD.id) THEN
+                  RAISE EXCEPTION 'The Global workspace cannot be deleted or re-identified' USING ERRCODE = '23001';
+                END IF;
+                IF TG_OP = 'DELETE' THEN
+                  RETURN OLD;
+                END IF;
+                RETURN NEW;
+              END;
+              $$ LANGUAGE plpgsql;
+        - sql:
+            sql: |-
+              CREATE TRIGGER trg_workspaces_guard_global
+                BEFORE UPDATE OR DELETE ON workspaces
+                FOR EACH ROW EXECUTE FUNCTION guard_global_workspace()
+      rollback:
+        - sql:
+            sql: DROP TRIGGER IF EXISTS trg_workspaces_guard_global ON workspaces
+        - sql:
+            sql: DROP FUNCTION IF EXISTS guard_global_workspace()

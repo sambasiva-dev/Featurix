@@ -20,6 +20,7 @@ import io.featurix.core.workflow.ConcurrentWorkflowUpdateException;
 import io.featurix.core.workflow.DuplicateWorkflowNameException;
 import io.featurix.core.workflow.InvalidWorkflowSequenceException;
 import io.featurix.core.workflow.Workflow;
+import io.featurix.core.workflow.WorkflowInUseException;
 import io.featurix.core.workflow.WorkflowNotFoundException;
 import io.featurix.core.workflow.WorkflowSequenceIssue;
 import io.featurix.core.workflow.WorkflowStep;
@@ -28,6 +29,8 @@ import io.featurix.workflow.entity.WorkflowStepRow;
 import io.featurix.workflow.model.WorkflowRequest;
 import io.featurix.workflow.repository.WorkflowRepository;
 import io.featurix.workflow.repository.WorkflowStepWriter;
+import io.featurix.workspace.repository.WorkspaceDefaultWorkflowForeignKey;
+import io.featurix.workspace.service.WorkspaceService;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -50,11 +53,14 @@ public final class WorkflowService {
 
     private static final int MAX_UPDATE_RETRIES = 10;
 
+    private static final int MAX_DELETE_RETRIES = 10;
+
     private final WorkflowRepository workflowRepository;
     private final EnvironmentRepository environmentRepository;
     private final WorkflowStepWriter workflowStepWriter;
     private final TransactionalOperator transactionalOperator;
     private final Clock clock;
+    private final WorkspaceService workspaceService;
 
     /**
      * Creates the service.
@@ -64,14 +70,17 @@ public final class WorkflowService {
      * @param workflowStepWriter writer for all steps of one workflow in one statement
      * @param transactionalOperator transaction boundary for writes
      * @param clock clock used for create and update timestamps
+     * @param workspaceService workspace lookup, used to name the workspaces that block a delete
      */
     public WorkflowService(WorkflowRepository workflowRepository, EnvironmentRepository environmentRepository,
-            WorkflowStepWriter workflowStepWriter, TransactionalOperator transactionalOperator, Clock clock) {
+            WorkflowStepWriter workflowStepWriter, TransactionalOperator transactionalOperator, Clock clock,
+            WorkspaceService workspaceService) {
         this.workflowRepository = workflowRepository;
         this.environmentRepository = environmentRepository;
         this.workflowStepWriter = workflowStepWriter;
         this.transactionalOperator = transactionalOperator;
         this.clock = clock;
+        this.workspaceService = workspaceService;
     }
 
     /**
@@ -160,7 +169,9 @@ public final class WorkflowService {
     }
 
     /**
-     * Deletes a workflow. Its steps are removed with it; environments are not touched.
+     * Deletes a workflow. Its steps are removed with it; environments are not touched. A workflow that is the default
+     * of a workspace is refused with the names of those workspaces. A refusal that finds no workspace any more means
+     * the workspace went away during the delete, so the delete is repeated, up to a fixed number of times.
      *
      * @param workflowId workflow identifier
      * @param ifMatch optional exact quoted-decimal {@code If-Match} header
@@ -169,13 +180,45 @@ public final class WorkflowService {
     public Mono<Void> delete(UUID workflowId, @Nullable String ifMatch) {
         return Mono.defer(() -> {
             Long expectedVersion = IfMatchHeader.parseVersion(ifMatch, () -> new PreconditionFailedException(RESOURCE));
-            Mono<Long> deletion = expectedVersion == null
-                    ? workflowRepository.removeById(workflowId)
-                    : workflowRepository.deleteByIdAndVersion(workflowId, expectedVersion);
-            return deletion.flatMap(deletedRows -> deletedRows > 0
-                    ? Mono.<Void>empty()
-                    : missingOrStale(workflowId));
+            return deleteOnce(workflowId, expectedVersion)
+                    .retryWhen(Retry.max(MAX_DELETE_RETRIES)
+                            .filter(ReleasedDuringDelete.class::isInstance)
+                            .onRetryExhaustedThrow((spec, signal) ->
+                                    new ConcurrentWorkflowUpdateException(workflowId, signal.failure())));
         });
+    }
+
+    /**
+     * One delete statement. The foreign key from workspaces makes a delete of an in-use workflow fail; the failure is
+     * then translated into the workspace names that block it. A zero-row delete is a missing workflow or a stale
+     * version.
+     */
+    private Mono<Void> deleteOnce(UUID workflowId, @Nullable Long expectedVersion) {
+        Mono<Long> deletion = expectedVersion == null
+                ? workflowRepository.removeById(workflowId)
+                : workflowRepository.deleteByIdAndVersion(workflowId, expectedVersion);
+        return deletion
+                .onErrorResume(WorkspaceDefaultWorkflowForeignKey::isViolatedBy, exception -> usedByWorkspaces(workflowId))
+                .flatMap(deletedRows -> deletedRows > 0
+                        ? Mono.<Void>empty()
+                        : missingOrStale(workflowId));
+    }
+
+    private Mono<Long> usedByWorkspaces(UUID workflowId) {
+        return workspaceService.namesUsingWorkflow(workflowId)
+                .flatMap(names -> names.isEmpty()
+                        ? Mono.<Long>error(new ReleasedDuringDelete())
+                        : Mono.<Long>error(new WorkflowInUseException(workflowId, names)));
+    }
+
+    /** Internal signal: the blocking workspace was gone when it was looked up, so the delete is worth repeating. */
+    private static final class ReleasedDuringDelete extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        ReleasedDuringDelete() {
+            super(null, null, false, false);
+        }
     }
 
     private Mono<Workflow> persist(WorkflowEntity entity, List<UUID> environmentIds) {

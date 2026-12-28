@@ -11,6 +11,7 @@ import java.util.UUID;
 import io.featurix.environment.entity.EnvironmentEntity;
 import io.featurix.environment.repository.EnvironmentRepository;
 import io.featurix.workflow.repository.WorkflowRepository;
+import io.r2dbc.spi.ConnectionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -24,6 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,6 +49,9 @@ abstract class AbstractApiIT {
     @Autowired
     protected WorkflowRepository workflowRepository;
 
+    @Autowired
+    protected ConnectionFactory connectionFactory;
+
     protected WebTestClient client;
 
     @DynamicPropertySource
@@ -68,10 +73,43 @@ abstract class AbstractApiIT {
         clearAll();
     }
 
-    /** Workflows first: their steps reference environments, so environments cannot be deleted while they exist. */
+    /**
+     * Empties the feature flag, workspace, workflow and environment tables, without re-seeding. Feature flags are
+     * deleted first, so their shares cascade; the foreign keys from flags to workspaces are NO ACTION and would
+     * otherwise refuse the workspace truncation. The seeded "Standard Release" workflow and the Global workspace are
+     * removed too; tests that need them use {@code SeededSystemIT}, which never truncates. {@code TRUNCATE} is used
+     * instead of {@code deleteAll()} because the seeded Global row is protected from row deletes by a database trigger.
+     */
     protected void clearAll() {
-        workflowRepository.deleteAll().block();
-        repository.deleteAll().block();
+        execute("DELETE FROM feature_flags");
+        execute("TRUNCATE TABLE workspaces, workflows, environments CASCADE");
+    }
+
+    /**
+     * Runs a single-value query on a fresh connection and returns the first column of the first row as a long.
+     *
+     * @param sql query returning one bigint
+     * @return the value
+     */
+    protected long scalar(String sql) {
+        return Mono.from(connectionFactory.create())
+                .flatMap(connection -> Mono.from(connection.createStatement(sql).execute())
+                        .flatMap(result -> Mono.from(result.map((row, metadata) -> row.get(0, Long.class))))
+                        .flatMap(value -> Mono.from(connection.close()).thenReturn(value)))
+                .block();
+    }
+
+    /**
+     * Runs a statement that returns no rows, such as DDL or a data change, on a fresh connection.
+     *
+     * @param sql statement to run
+     */
+    protected void execute(String sql) {
+        Mono.from(connectionFactory.create())
+                .flatMap(connection -> Mono.from(connection.createStatement(sql).execute())
+                        .flatMap(result -> Mono.from(result.getRowsUpdated()))
+                        .then(Mono.from(connection.close())))
+                .block();
     }
 
     protected EnvironmentEntity insert(String name, String description, long version) {

@@ -12,26 +12,47 @@ flowchart TD
         WSvc["WorkflowService<br/>TransactionalOperator boundary"]
         WMapper["WorkflowMapper<br/>MapStruct"]
         WModels["WorkflowRequest, WorkflowResponse, WorkflowStepResponse"]
+        WSpCtrl["WorkspaceController"]
+        WSpSvc["WorkspaceService<br/>TransactionalOperator boundary, Global rule"]
+        WSpMapper["WorkspaceMapper<br/>MapStruct"]
+        WSpModels["WorkspaceRequest, WorkspaceResponse, DefaultWorkflowResponse"]
         IfMatch["IfMatchHeader, ETag<br/>HTTP helpers"]
         Helpers["Identifiers, Timestamps<br/>shared helpers"]
         Advice["ApiExceptionHandler<br/>thin dispatcher"]
         Fields["FieldErrors, InputErrors, ProblemFactory, FieldError"]
         Json["WebJsonConfiguration"]
+        FCtrl["FeatureFlagController<br/>/api/v1/features"]
+        FSvc["FeatureFlagService<br/>locks, checks, retry, TransactionalOperator"]
+        FMapper["FeatureFlagMapper<br/>MapStruct"]
+        FModels["FeatureFlagRequest, FeatureFlagResponse"]
     end
     subgraph PersistenceModule ["featurix-persistence"]
         Repo["EnvironmentRepository<br/>incl. lockAllByIdIn"]
         Entity["EnvironmentEntity"]
-        WRepo["WorkflowRepository"]
+        WRepo["WorkflowRepository<br/>incl. lockById"]
         WWriter["WorkflowStepWriter<br/>one multi-row insert"]
         WFk["WorkflowStepForeignKey<br/>recognises in-use failure"]
         WEntity["WorkflowEntity, WorkflowStepRow"]
-        Changelog["Liquibase changelog<br/>001 environments, 002 workflows"]
+        WsRepo["WorkspaceRepository<br/>joined reads, row-count deletes, lockAllByIdIn"]
+        WsEntity["WorkspaceEntity, WorkspaceRow"]
+        WsFk["WorkspaceDefaultWorkflowForeignKey<br/>recognises default-workflow failure"]
+        FkShared["ForeignKeyViolation<br/>shared check, lives in workflow.repository"]
+        Changelog["Liquibase changelog<br/>001 environments, 002 workflows, 003 workspaces, 004 feature flags"]
+        FRepo["FeatureFlagRepository<br/>visible-name query, list and row reads"]
+        FEnt["FeatureFlagEntity<br/>value held as driver Json"]
+        FShare["FeatureFlagShareWriter<br/>DELETE then INSERT"]
+        FFk["FeatureFlagWorkspaceForeignKey<br/>recognises owner and share failure"]
     end
     subgraph CoreModule ["featurix-core"]
         Domain["Environment record"]
         Errors["FeaturixDomainException and subtypes<br/>incl. EnvironmentInUseException"]
         WDomain["Workflow and WorkflowStep records<br/>workflow exceptions"]
         WRules["WorkflowRules<br/>name, description and sequence limits"]
+        WsDomain["Workspace and DefaultWorkflow records<br/>workspace exceptions, WorkflowInUseException, WorkspaceInUseException"]
+        WsRules["WorkspaceRules<br/>name and description limits, Global id, reserved name"]
+        FFlag["FeatureFlag record, FeatureFlagValue, FeatureFlagType<br/>per-type rules, UnixCronExpression"]
+        FFRules["FeatureFlagRules<br/>name, description and share limits"]
+        FErrs["Feature flag exceptions<br/>incl. FeatureFlagNameClashException"]
         Engine["Evaluation engine - PLANNED"]
     end
     Ctrl --> Svc
@@ -69,6 +90,48 @@ flowchart TD
     Advice --> Fields
     Json -->|"strict JSON codecs"| Ctrl
     Json -->|"strict JSON codecs"| WCtrl
+    Json -->|"strict JSON codecs"| WSpCtrl
+    WSpCtrl --> WSpSvc
+    WSpCtrl --> WSpMapper
+    WSpCtrl --> WSpModels
+    WSpCtrl --> IfMatch
+    App -->|"provides Clock"| WSpSvc
+    WSpSvc -->|"lockById before each save; joined name on read"| WRepo
+    WSpSvc --> WsRepo
+    WSpSvc --> WsDomain
+    WSpSvc --> IfMatch
+    WSpSvc --> Helpers
+    WSvc -->|"namesUsingWorkflow when a workflow delete is refused"| WSpSvc
+    WSvc -->|"recognises default-workflow failure only"| WsFk
+    WSpMapper --> WsDomain
+    WSpMapper --> WSpModels
+    WSpModels --> WsRules
+    WsDomain --> WsRules
+    WsRepo --> WsEntity
+    WsFk --> FkShared
+    WFk --> FkShared
+    Advice -->|"maps workspace and workflow-in-use exceptions"| WsDomain
+    Advice -->|"maps feature flag exceptions"| FErrs
+    FCtrl --> FSvc
+    FCtrl --> FMapper
+    FCtrl --> FModels
+    FCtrl --> IfMatch
+    FMapper --> FModels
+    App -->|"provides Clock"| FSvc
+    FSvc --> FRepo
+    FSvc --> FShare
+    FSvc --> WsRepo
+    FSvc --> FEnt
+    FSvc --> FFlag
+    FSvc --> FFRules
+    FSvc --> FErrs
+    FSvc --> IfMatch
+    FSvc --> Helpers
+    FRepo --> FEnt
+    FFlag --> FFRules
+    FFk --> FkShared
+    WSpSvc -->|"namesUsingWorkspace when a workspace delete is refused"| FSvc
+    WSpSvc -->|"recognises owner and share failure only"| FFk
     Svc -.->|"PLANNED"| Engine
 
     classDef planned stroke-dasharray:5 5,stroke:#888,fill:#fafafa;
