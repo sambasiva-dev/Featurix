@@ -75,6 +75,9 @@ final class InputErrors {
         if ("workflowId".equals(field)) {
             return new FieldError(field, "INVALID_UUID", "The workflow identifier must be a valid UUID.");
         }
+        if ("workspaceId".equals(field)) {
+            return new FieldError(field, "INVALID_UUID", "The workspace identifier must be a valid UUID.");
+        }
         return new FieldError(field, "INVALID_UUID", "The environment identifier must be a valid UUID.");
     }
 

@@ -17,6 +17,12 @@
 
     <dependencies>
         <dependency>
+            <!-- Test scope only: the migration tests check the seeded identifiers against the core constants. -->
+            <groupId>io.featurix</groupId>
+            <artifactId>featurix-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-r2dbc</artifactId>
         </dependency>

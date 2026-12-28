@@ -9,6 +9,7 @@
 | `docs/specification.md` (this file) | Platform overview and shared planned work |
 | `docs/spec/evaluation.md` | Multi-strategy feature evaluation |
 | `docs/spec/environments-pipelines.md` | Environments, workflows, promotion pipelines, and approval gates |
+| `docs/spec/workspaces.md` | Team workspaces, their default workflows, and the protected Global workspace |
 | `docs/spec/audit-history.md` | Change and promotion history with export |
 | `docs/spec/dashboard-access.md` | Dashboard and role-based access |
 | `docs/spec/sdk.md` | In-application evaluation integration |
@@ -27,6 +28,7 @@ Featurix is a feature-management platform that helps teams decide what each user
 | :-- | :-- |
 | Evaluation | Multi-strategy feature evaluation |
 | Environments and pipelines | Environments, workflows, promotion pipelines, and approval gates |
+| Workspaces | Team workspaces that group feature toggles under a default workflow, and the shared Global workspace |
 | Audit history | Change and promotion history with export |
 | Dashboard and access | Dashboard experience and role-based access |
 | Application integration kit | In-application evaluation integration |

@@ -44,7 +44,9 @@ The platform keeps the list of environments (the stages a release passes through
 1. A user removes a workflow, optionally stating the version they last saw.
 2. If that version is out of date, the removal is refused and the workflow stays.
 3. Removing a workflow leaves every environment in place and every other workflow unchanged.
-4. Removing a workflow that does not exist is reported as not found.
+4. If any workspace uses the workflow as its default, the removal is refused. The refusal names each such workspace in name order, ignoring capital letters, and the workflow and those workspaces stay as they were.
+5. If a removal collides with a workspace being saved at the same moment, one of the two completes and the other is refused. A workspace never ends up pointing at a removed workflow.
+6. Removing a workflow that does not exist is reported as not found. The order of refusals is: a missing workflow; an out-of-date version; a workflow in use.
 
 ### Journey: Remove an environment
 1. A user removes an environment, optionally stating which version they last saw.
@@ -77,7 +79,8 @@ The platform keeps the list of environments (the stages a release passes through
 | BR-18 | A request that is badly formed, too large to accept, or contains details the platform does not recognise is refused as a whole. | workflow-api |
 | BR-19 | Workflows can currently be viewed and managed without signing in. This is temporary, until access control is delivered. | workflow-api |
 | BR-20 | When a workflow change breaks several rules, only the first failing rule is reported, in this order: invalid details; a missing workflow; an out-of-date version; a missing or repeated environment; a name used by another workflow. A version statement that cannot be read is refused even when the workflow does not exist. | workflow-api |
-| BR-21 | A new installation starts with no workflows. | workflow-api |
+| BR-22 | A workflow that is the default workflow of any workspace cannot be removed. The refusal names each such workspace in name order, ignoring capital letters. | workspace-api; amends workflow removal |
+| BR-23 | A new installation starts with one workflow, Standard Release, whose steps are Dev, Test, Stage and Production in that order. It is the default workflow of Global and cannot be removed while Global uses it. Its name is reserved like any workflow name (BR-09). | workspace-api; supersedes BR-21 |
 
 ## Feature status
 
@@ -86,7 +89,9 @@ The platform keeps the list of environments (the stages a release passes through
 | Environment management | Define and manage environments and their stages | delivered |
 | Workflow definition | Define named, ordered paths through existing environments that a release is meant to follow; list, view, change and remove them. Moving a release along a path is planned under promotion pipelines | delivered |
 | Protected environment removal | An environment in use by a workflow cannot be removed, and the refusal names those workflows | delivered |
+| Protected workflow removal | A workflow that is the default of a workspace cannot be removed, and the refusal names those workspaces | delivered |
+| Seeded Standard Release workflow | A ready-made path Dev, Test, Stage, Production on a new installation, which the Global workspace uses | delivered |
 | Promotion pipelines | Promote a feature through environments in one step | planned |
 | Approval gates | Require approval before a production promotion | planned |
-| Concurrent-update safety | Prevent silent overwrites with version checks and conflict detection | in progress — delivered for environments and workflows, when the user states the version they saw |
+| Concurrent-update safety | Prevent silent overwrites with version checks and conflict detection | in progress — delivered for environments, workflows and workspaces, when the user states the version they saw |
 | Version history | Keep a version history for each feature | planned |

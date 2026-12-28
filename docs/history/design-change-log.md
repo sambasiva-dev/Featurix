@@ -7,3 +7,4 @@
 | 2026-12-27 | workflow-api | Review fixes: WorkflowRules limits (2 to 10 steps), name and description CHECKs, batch step insert, delete via WorkflowService, error mapping split |
 | 2026-12-27 | workflow-api | Core packages moved under io.featurix.core (environment, workflow); core exceptions now in io.featurix.core.exception, renamed from io.featurix.common |
 | 2026-12-27 | workflow-api | Reverted: workflow reads join environments again so each step carries its current name in one statement; the second names read is removed |
+| 2026-12-28 | workspace-api | Workspaces are added as a persistence, core and API module set; a guarded Global workspace and seeded Standard Release are stored through migration 003; a workflow used as a workspace default cannot be deleted. |

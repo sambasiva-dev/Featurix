@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import io.featurix.environment.entity.EnvironmentEntity;
 import io.featurix.environment.repository.EnvironmentRepository;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
+import io.featurix.PersistenceTestApplication;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,9 +53,15 @@ class EnvironmentRepositoryIT {
         registry.add("spring.r2dbc.password", POSTGRES::getPassword);
     }
 
+    /**
+     * Truncates rather than deleting rows: the seeded Standard Release workflow references the seeded environments, so
+     * row deletes on environments are refused by the foreign key.
+     *
+     * @throws SQLException when the truncate fails
+     */
     @BeforeEach
-    void cleanTable() {
-        repository.deleteAll().block();
+    void cleanTable() throws SQLException {
+        LiquibaseTestSupport.truncateAll(POSTGRES);
     }
 
     @AfterAll

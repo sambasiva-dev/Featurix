@@ -136,8 +136,12 @@ class WorkflowCrudIT extends AbstractWorkflowIT {
         }
     }
 
+    /**
+     * Pins the empty-table case. The seeded "Standard Release" workflow is removed by {@code clearAll}; the fresh-system
+     * list is asserted in {@code SeededSystemIT.freshSystemWorkflowListIsOnlyStandardRelease}.
+     */
     @Test
-    void listOnFreshSystemIsEmptyArray() {
+    void listOfAnEmptyWorkflowsTableIsAnEmptyArray() {
         Response list = listWorkflows();
 
         assertEquals(200, list.status());

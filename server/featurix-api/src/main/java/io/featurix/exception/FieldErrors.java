@@ -8,6 +8,7 @@ import java.util.Map;
 import io.featurix.core.workflow.WorkflowSequenceIssue;
 import io.featurix.core.workflow.WorkflowRules;
 import io.featurix.workflow.model.WorkflowRequest;
+import io.featurix.workspace.model.WorkspaceRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.MethodParameter;
@@ -32,7 +33,8 @@ final class FieldErrors {
      * @return one error per field, the most informative one
      */
     static List<FieldError> fromBinding(BindingResult bindingResult) {
-        boolean workflow = bindingResult.getTarget() instanceof WorkflowRequest;
+        boolean workflow = bindingResult.getTarget() instanceof WorkflowRequest
+                || bindingResult.getTarget() instanceof WorkspaceRequest;
         Map<String, FieldError> byField = new LinkedHashMap<>();
         for (org.springframework.validation.FieldError springError : bindingResult.getFieldErrors()) {
             mergeError(byField, constraintError(springError.getField(), springError.getCode(),
@@ -51,7 +53,8 @@ final class FieldErrors {
         Map<String, FieldError> byField = new LinkedHashMap<>();
         for (ParameterValidationResult result : exception.getParameterValidationResults()) {
             MethodParameter parameter = result.getMethodParameter();
-            boolean workflow = WorkflowRequest.class.equals(parameter.getParameterType());
+            boolean workflow = WorkflowRequest.class.equals(parameter.getParameterType())
+                    || WorkspaceRequest.class.equals(parameter.getParameterType());
             String field = parameterName(parameter);
             for (MessageSourceResolvable error : result.getResolvableErrors()) {
                 if (error instanceof org.springframework.validation.FieldError springError) {
@@ -119,6 +122,10 @@ final class FieldErrors {
                 return new FieldError(safeField, "INVALID_UUID",
                         "The environment identifier must be a valid UUID.");
             }
+            if ("defaultWorkflowId".equals(safeField)) {
+                return new FieldError(safeField, "INVALID_UUID",
+                        "The default workflow identifier must be a valid UUID.");
+            }
             if ("description".equals(safeField)) {
                 return new FieldError(safeField, "INVALID_FORMAT",
                         "Description must not contain the NUL character.");
@@ -143,6 +150,9 @@ final class FieldErrors {
         }
         if ("environmentIds".equals(field)) {
             return "Environment identifiers are required.";
+        }
+        if ("defaultWorkflowId".equals(field)) {
+            return "Default workflow identifier is required.";
         }
         return "Field '" + field + "' is required.";
     }

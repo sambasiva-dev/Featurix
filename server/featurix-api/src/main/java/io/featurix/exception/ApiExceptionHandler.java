@@ -10,7 +10,15 @@ import io.featurix.core.environment.EnvironmentNotFoundException;
 import io.featurix.core.workflow.ConcurrentWorkflowUpdateException;
 import io.featurix.core.workflow.DuplicateWorkflowNameException;
 import io.featurix.core.workflow.InvalidWorkflowSequenceException;
+import io.featurix.core.workflow.WorkflowInUseException;
 import io.featurix.core.workflow.WorkflowNotFoundException;
+import io.featurix.core.workspace.ConcurrentWorkspaceUpdateException;
+import io.featurix.core.workspace.DuplicateWorkspaceNameException;
+import io.featurix.core.workspace.GlobalWorkspaceDeletionException;
+import io.featurix.core.workspace.GlobalWorkspaceNameLockedException;
+import io.featurix.core.workspace.ReservedWorkspaceNameException;
+import io.featurix.core.workspace.UnknownDefaultWorkflowException;
+import io.featurix.core.workspace.WorkspaceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.codec.DecodingException;
@@ -38,6 +46,7 @@ public class ApiExceptionHandler {
 
     private static final String ENVIRONMENT = "environment";
     private static final String WORKFLOW = "workflow";
+    private static final String WORKSPACE = "workspace";
 
     /**
      * Maps Bean Validation failures on a request body to a 400 problem with field errors.
@@ -120,6 +129,98 @@ public class ApiExceptionHandler {
     }
 
     /**
+     * Maps a default workflow that does not exist to a 400 problem naming the field.
+     *
+     * @param exception unknown default workflow exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UnknownDefaultWorkflowException.class)
+    public ResponseEntity<ProblemDetail> handleUnknownDefaultWorkflow(UnknownDefaultWorkflowException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
+                "defaultWorkflowId", "UNKNOWN_WORKFLOW", "No workflow exists with this identifier."))));
+    }
+
+    /**
+     * Maps a workspace that would take the reserved name of Global to a 409 problem.
+     *
+     * @param exception reserved name exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(ReservedWorkspaceNameException.class)
+    public ResponseEntity<ProblemDetail> handleReservedName(ReservedWorkspaceNameException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.reservedName(exchange));
+    }
+
+    /**
+     * Maps a workspace update that kept losing to concurrent changes to a 409 problem the client may retry.
+     *
+     * @param exception concurrent workspace update exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(ConcurrentWorkspaceUpdateException.class)
+    public ResponseEntity<ProblemDetail> handleConcurrentWorkspaceUpdate(ConcurrentWorkspaceUpdateException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.concurrentUpdate(exchange, WORKSPACE));
+    }
+
+    /**
+     * Maps a workspace name already used by another workspace, ignoring case, to a 409 problem.
+     *
+     * @param exception duplicate workspace name exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(DuplicateWorkspaceNameException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateWorkspaceName(DuplicateWorkspaceNameException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.nameConflict(exchange, WORKSPACE));
+    }
+
+    /**
+     * Maps an update that tries to rename the Global workspace to a 409 problem.
+     *
+     * @param exception Global name locked exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(GlobalWorkspaceNameLockedException.class)
+    public ResponseEntity<ProblemDetail> handleGlobalNameLocked(GlobalWorkspaceNameLockedException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.globalNameLocked(exchange));
+    }
+
+    /**
+     * Maps a delete of the Global workspace to a 409 problem.
+     *
+     * @param exception Global deletion exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(GlobalWorkspaceDeletionException.class)
+    public ResponseEntity<ProblemDetail> handleGlobalDeletion(GlobalWorkspaceDeletionException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.globalDeletion(exchange));
+    }
+
+    /**
+     * Maps an unknown workspace to a 404 problem.
+     *
+     * @param exception workspace not found exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(WorkspaceNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleWorkspaceNotFound(WorkspaceNotFoundException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, WORKSPACE));
+    }
+
+    /**
      * Maps an unknown workflow to a 404 problem.
      *
      * @param exception workflow not found exception
@@ -170,6 +271,19 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> handleEnvironmentInUse(EnvironmentInUseException exception,
             ServerWebExchange exchange) {
         return problemResponse(ProblemFactory.environmentInUse(exchange, exception.workflowNames()));
+    }
+
+    /**
+     * Maps a delete of a workflow that is the default workflow of a workspace to a 409 problem naming the workspaces.
+     *
+     * @param exception workflow in use exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(WorkflowInUseException.class)
+    public ResponseEntity<ProblemDetail> handleWorkflowInUse(WorkflowInUseException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.workflowInUse(exchange, exception.workspaceNames()));
     }
 
     /**

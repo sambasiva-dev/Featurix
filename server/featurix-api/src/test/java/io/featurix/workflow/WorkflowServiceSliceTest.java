@@ -29,6 +29,7 @@ import io.featurix.workflow.entity.WorkflowEntity;
 import io.featurix.workflow.repository.WorkflowRepository;
 import io.featurix.workflow.repository.WorkflowStepWriter;
 import io.featurix.workflow.service.WorkflowService;
+import io.featurix.workspace.service.WorkspaceService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,9 @@ class WorkflowServiceSliceTest {
     @Mock
     private WorkflowStepWriter workflowStepWriter;
 
+    @Mock
+    private WorkspaceService workspaceService;
+
     private TransactionalOperator transactionalOperator;
     private JsonMapper jsonMapper;
     private LocalValidatorFactoryBean validator;
@@ -86,7 +90,7 @@ class WorkflowServiceSliceTest {
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         WorkflowService service = new WorkflowService(workflowRepository, environmentRepository, workflowStepWriter,
-                transactionalOperator, Clock.fixed(NOW, ZoneOffset.UTC));
+                transactionalOperator, Clock.fixed(NOW, ZoneOffset.UTC), workspaceService);
         client = WebTestClient
                 .bindToController(new WorkflowController(service, new WorkflowMapperImpl()))
                 .controllerAdvice(new ApiExceptionHandler())
@@ -153,7 +157,7 @@ class WorkflowServiceSliceTest {
             assertFalse(detail.toLowerCase().contains("environment"), detail);
             assertFalse(detail.isBlank());
         }
-        verifyNoInteractions(workflowRepository, environmentRepository);
+        verifyNoInteractions(workflowRepository, environmentRepository, workspaceService);
     }
 
     @Test

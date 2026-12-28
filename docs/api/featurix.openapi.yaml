@@ -11,6 +11,11 @@ info:
 
     Updates and deletes support optional optimistic concurrency with the `ETag` and `If-Match` headers, matching the
     concurrency model described in the README. An environment that a workflow still includes cannot be deleted.
+
+    Workspaces group feature toggles under a default workflow. Every fresh system seeds the `Standard Release` workflow
+    (steps Dev, Test, Stage, Production), the four environments it uses, and the protected `Global` workspace whose
+    default workflow is `Standard Release`. `Global` cannot be created, deleted or renamed through the API; its
+    description and default workflow may change. `Standard Release` cannot be deleted while `Global` uses it.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -20,6 +25,8 @@ tags:
     description: Manage environments
   - name: Workflows
     description: Manage workflows, the propagation paths through environments
+  - name: Workspaces
+    description: Manage workspaces, which group feature toggles under a default workflow
 paths:
   /api/v1/environments:
     get:
@@ -294,7 +301,9 @@ paths:
       tags: [Workflows]
       operationId: deleteWorkflow
       summary: Delete a workflow
-      description: Deletes the workflow. Its environments are not affected.
+      description: |
+        Deletes the workflow. Its environments are not affected. Refused with `409 Conflict` while a workspace uses the
+        workflow as its default; the `detail` names those workspaces. A stale `If-Match` is reported as `412` first.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
@@ -304,6 +313,143 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WorkflowInUse'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+
+  /api/v1/workspaces:
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaces
+      summary: Get all workspaces
+      description: |
+        Returns every workspace, ordered by `name` ignoring case. The seeded `Global` workspace is always included.
+      responses:
+        '200':
+          description: List of workspaces (never empty, because Global always exists)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workspace'
+    post:
+      tags: [Workspaces]
+      operationId: createWorkspace
+      summary: Create a workspace
+      description: |
+        Creates a workspace that groups feature toggles under a default workflow. The default workflow must exist, and
+        the name must be unique ignoring case. `Global` is reserved and may not be used by any other workspace. A
+        rejected request stores nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceRequest'
+            example:
+              name: Payments team
+              description: Payments toggles
+              defaultWorkflowId: 9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
+      responses:
+        '201':
+          description: Workspace created
+          headers:
+            Location:
+              description: URI of the created workspace
+              schema:
+                type: string
+                format: uri
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/WorkspaceConflict'
+
+  /api/v1/workspaces/{workspaceId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      operationId: getWorkspace
+      summary: Get a workspace
+      responses:
+        '200':
+          description: Workspace found
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Workspaces]
+      operationId: updateWorkspace
+      summary: Update a workspace
+      description: |
+        Replaces the workspace's `name`, `description` and default workflow. The checks run in this order: the workspace
+        must exist, a supplied `If-Match` must match the current version, then the default workflow must exist. Without
+        `If-Match`, a concurrent change is retried a bounded number of times before a `409` is returned.
+
+        The seeded `Global` workspace keeps its name: only its description and default workflow may change.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceRequest'
+            example:
+              name: Payments team
+              description: Payments toggles, updated
+              defaultWorkflowId: 9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
+      responses:
+        '200':
+          description: Workspace updated
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WorkspaceConflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+    delete:
+      tags: [Workspaces]
+      operationId: deleteWorkspace
+      summary: Delete a workspace
+      description: |
+        Deletes the workspace. Its default workflow is not affected. The seeded `Global` workspace cannot be deleted.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Workspace deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WorkspaceConflict'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
 
@@ -327,6 +473,15 @@ components:
         type: string
         format: uuid
         example: 9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
+    WorkspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      description: Unique identifier of the workspace
+      schema:
+        type: string
+        format: uuid
+        example: 4d1f7a2e-8b3c-4e5f-9a6b-7c8d9e0f1a2b
     IfMatch:
       name: If-Match
       in: header
@@ -474,6 +629,80 @@ components:
           readOnly: true
           example: '2026-12-27T10:00:00Z'
 
+    WorkspaceRequest:
+      type: object
+      description: Payload for creating or updating a workspace
+      required: [name, description, defaultWorkflowId]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 5
+          maxLength: 35
+          pattern: '^[A-Za-z0-9]([A-Za-z0-9 -]*[A-Za-z0-9])?$'
+          description: |
+            Display name of the workspace. Must be unique ignoring case, and `Global` is reserved. Letters, digits,
+            spaces and hyphens are allowed; it must start and end with a letter or digit.
+          example: Payments team
+        description:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^[^\u0000]*$'
+          description: Required description of the workspace. Must not be blank.
+          example: Payments toggles
+        defaultWorkflowId:
+          type: string
+          format: uuid
+          description: |
+            Identifier of an existing workflow used as the workspace's default. Field codes: `REQUIRED` when missing or
+            null, `INVALID_UUID` when not a UUID, `UNKNOWN_WORKFLOW` when no such workflow exists.
+          example: 9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
+
+    DefaultWorkflow:
+      type: object
+      description: The workspace's default workflow, identified and named as it is now
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
+        name:
+          type: string
+          description: The workflow's current name. Changes when the workflow is renamed.
+          example: Release path
+
+    Workspace:
+      type: object
+      description: |
+        A workspace as returned by the API. The version behind the `ETag` header is not part of the body.
+      required: [id, name, description, defaultWorkflow, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: 4d1f7a2e-8b3c-4e5f-9a6b-7c8d9e0f1a2b
+        name:
+          type: string
+          example: Payments team
+        description:
+          type: string
+          example: Payments toggles
+        defaultWorkflow:
+          $ref: '#/components/schemas/DefaultWorkflow'
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-27T10:15:30.123456Z'
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-27T10:15:30.123456Z'
+
     Error:
       type: object
       description: Error response following RFC 7807 (Problem Details)
@@ -532,20 +761,20 @@ components:
 
   responses:
     BadRequest:
-      description: Request validation failed, or the request was malformed, unreadable or used an unsupported content type
+      description: Request validation failed, or the request was malformed, unreadable, used an unsupported content type or exceeded 256 KB
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
     NotFound:
-      description: The requested environment or workflow does not exist
+      description: The requested environment, workflow or workspace does not exist
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
     Conflict:
       description: |
-        A name is already in use (environment names are case-sensitive; workflow names ignore case), or an update
+        A name is already in use (environment names are case-sensitive; workflow and workspace names ignore case), or an update
         without `If-Match` could not be applied because of concurrent changes and can be retried
       content:
         application/problem+json:
@@ -565,8 +794,34 @@ components:
             status: 409
             detail: 'The environment is used by these workflows: Hotfix path, Release path.'
             instance: /api/v1/environments/3fa85f64-5717-4562-b3fc-2c963f66afa6
+    WorkspaceConflict:
+      description: |
+        The workspace cannot be saved or deleted as requested. The title says which: `Reserved workspace name` (the name
+        Global is reserved), `Workspace name conflict` (another workspace has the name, ignoring case),
+        `Workspace name locked` (the Global workspace may not be renamed), `Global workspace undeletable` (the Global
+        workspace cannot be deleted), or `Concurrent update conflict` (retries were exhausted; retry the request, no
+        workspace is named).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    WorkflowInUse:
+      description: |
+        The workflow cannot be deleted. Either a workspace uses it as its default, and the `detail` names those
+        workspaces, or the delete kept colliding with concurrent workspace changes and can be retried (title
+        `Concurrent update conflict`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            type: https://featurix.io/problems/workflow-in-use
+            title: Workflow in use
+            status: 409
+            detail: 'The workflow is the default workflow of these workspaces: Team alpha, Team beta.'
+            instance: /api/v1/workflows/9b2d5c1e-3f4a-4b6c-8d7e-0f1a2b3c4d5e
     PreconditionFailed:
-      description: The `If-Match` ETag does not match the current version
+      description: The `If-Match` ETag does not match the current version, or is malformed
       content:
         application/problem+json:
           schema:

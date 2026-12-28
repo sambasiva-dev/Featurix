@@ -3,6 +3,7 @@ import { test as base, expect, type APIRequestContext, type APIResponse } from '
 
 export const ENVIRONMENTS = '/api/v1/environments';
 export const WORKFLOWS = '/api/v1/workflows';
+export const WORKSPACES = '/api/v1/workspaces';
 export const PROBLEM_TYPE_BASE = 'https://featurix.io/problems/';
 export const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -26,14 +27,27 @@ export type Workflow = {
   updatedAt: string;
 };
 
+export type DefaultWorkflow = { id: string; name: string };
+
+export type Workspace = {
+  id: string;
+  name: string;
+  description: string;
+  defaultWorkflow: DefaultWorkflow;
+  createdAt: string;
+  updatedAt: string;
+};
+
 /**
- * Creates the environments and workflows one journey needs and remembers every one the server accepted.
- * Names carry a per-journey prefix, so repeated runs never collide. Teardown deletes workflows first (their steps
- * go with them), then environments. A 404 during teardown means the journey already removed the row.
+ * Creates the environments, workflows and workspaces one journey needs and remembers every one the server accepted.
+ * Names carry a per-journey prefix, so repeated runs never collide. Teardown deletes workspaces first, then workflows
+ * (their steps go with them), then environments. A 404 during teardown means the journey already removed the row.
+ * The seeded Global workspace and Standard Release workflow are never created here, so they are never torn down.
  */
 export class Ledger {
   private readonly environmentIds: string[] = [];
   private readonly workflowIds: string[] = [];
+  private readonly workspaceIds: string[] = [];
   readonly prefix: string;
 
   constructor(
@@ -74,7 +88,26 @@ export class Ledger {
     return (await response.json()) as Workflow;
   }
 
+  /** Posts a workspace as given. A created workspace is tracked for teardown. */
+  async postWorkspace(data: unknown): Promise<APIResponse> {
+    const response = await this.request.post(WORKSPACES, { data: data as object });
+    if (response.status() === 201) {
+      this.workspaceIds.push((await response.json()).id);
+    }
+    return response;
+  }
+
+  /** Creates a workspace that must succeed. */
+  async createWorkspace(name: string, defaultWorkflowId: string, description = 'e2e workspace'): Promise<Workspace> {
+    const response = await this.postWorkspace({ name, description, defaultWorkflowId });
+    expect(response.status()).toBe(201);
+    return (await response.json()) as Workspace;
+  }
+
   async cleanUp() {
+    for (const id of this.workspaceIds) {
+      await expectDeleted(this.request, `${WORKSPACES}/${id}`);
+    }
     for (const id of this.workflowIds) {
       await expectDeleted(this.request, `${WORKFLOWS}/${id}`);
     }
