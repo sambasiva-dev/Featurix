@@ -1,6 +1,6 @@
 # Data Model (C4)
 
-Six application tables: `environments`, `workflows`, `workflow_steps`, `workspaces`, `feature_flags` and `feature_flag_shares`; two more, `roles` and `role_grants`, are PLANNED by role-api and not built. Liquibase also keeps its own bookkeeping
+Eight application tables: `environments`, `workflows`, `workflow_steps`, `workspaces`, `feature_flags`, `feature_flag_shares`, `roles` and `role_grants`. Liquibase also keeps its own bookkeeping
 tables (`databasechangelog`, `databasechangeloglock`).
 
 ```mermaid
@@ -59,7 +59,7 @@ erDiagram
     WORKSPACES ||--o{ FEATURE_FLAG_SHARES : "shared into, delete refused while referenced"
     FEATURE_FLAGS ||--o{ FEATURE_FLAG_SHARES : "shared as, cascade from flag"
     ROLES {
-        uuid id PK "PLANNED (role-api, not built); UUIDv7 from the application, six seeded roles have pinned ids"
+        uuid id PK "UUIDv7 from the application, no default; the six seeded roles have pinned ids; Admin has a fixed id"
         varchar name "3 to 35 characters, not null, CHECK ck_roles_name (A-Z a-z 0-9 hyphen), unique ignoring case via lower(name COLLATE C) index"
         varchar description "max 255, not null, CHECK ck_roles_description (not blank)"
         bigint version "not null, default 1"
@@ -67,15 +67,15 @@ erDiagram
         timestamptz updated_at "not null"
     }
     ROLE_GRANTS {
-        uuid role_id PK, FK "PLANNED; cascade from roles"
+        uuid role_id PK, FK "cascade from roles"
         varchar responsibility PK "max 32, CHECK ck_role_grants_responsibility (eight names)"
         uuid environment_id PK, FK "cascade from environments, indexed"
     }
-    ROLES ||--o{ ROLE_GRANTS : "PLANNED: explicit grants, deleted with role"
-    ENVIRONMENTS ||--o{ ROLE_GRANTS : "PLANNED: granted on, grants deleted with environment"
+    ROLES ||--o{ ROLE_GRANTS : "explicit grants, deleted with role"
+    ENVIRONMENTS ||--o{ ROLE_GRANTS : "granted on, grants deleted with environment"
 ```
 
-**role-api (PLANNED, not built; `roles` and `role_grants` do not exist yet):** two further tables, created by changelog `005-create-roles.yaml`: `010-create-roles`, `011-create-role-grants`, `012-seed-roles` (six roles, pinned ids, `2026-12-29T00:00:00Z`, `HALT` precondition on the four pinned environment ids), `013-seed-role-grants` (96 default views and 39 further grants, set-based, 135 rows) and `014-guard-admin-role` (trigger `trg_roles_guard_admin`, SQLSTATE 23001, on the `roles` row only). Only explicit grants are stored; implied grants are computed. `role_grants` has no trigger: one would block the environment cascade, so refusing the loss of an Admin grant is a service rule only (known gap). Both foreign keys cascade, so deleting an environment or a role removes its grants in the same statement; a delete refused by `fk_workflow_steps_environment` aborts the statement and removes none. Rollback runs 014, 013, 012, 011, 010 and drops every role and grant.
+**role-api (live):** `roles` and `role_grants` are created by changelog `005-create-roles.yaml`: `010-create-roles`, `011-create-role-grants`, `012-seed-roles` (six roles, pinned ids, `2026-12-29T00:00:00Z`, `HALT` precondition on the four pinned environment ids), `013-seed-role-grants` (96 default views and 39 further grants, set-based, 135 rows) and `014-guard-admin-role` (trigger `trg_roles_guard_admin`, SQLSTATE 23001, on the `roles` row only). Only explicit grants are stored; implied grants are computed. `role_grants` has no trigger: one would block the environment cascade, so refusing the loss of an Admin grant is a service rule only. That known gap is pinned by `RoleDatabaseRulesIT.databaseAllowsDeletingAnAdminGrant`: a SQL writer can delete an Admin grant. Both foreign keys cascade, so deleting an environment or a role removes its grants in the same statement; a delete refused by `fk_workflow_steps_environment` aborts the statement and removes none. Seeds reference the seeded environments by pinned id, never by name, so a rename of `Dev` keeps its grants. The Admin id `fb7de667-1ce0-42a8-9cf3-1f6b48bde174` is written in core `RoleRules.ADMIN_ID` and changesets 012, 013 and 014; `RoleMigrationIT` checks that all agree. Rollback runs 014, 013, 012, 011, 010 and drops every role and grant, including ones users created.
 
 `workspaces` is created by changeset `004-create-workspaces` (file `003-create-workspaces.yaml`). Changeset `005` seeds the
 `Standard Release` workflow (with its four steps) and changeset `006` seeds the `Global` workspace, both with fixed

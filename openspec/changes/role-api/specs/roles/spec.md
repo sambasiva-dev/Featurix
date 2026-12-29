@@ -7,26 +7,25 @@ Defines the Role API capability: callers can list, create, retrieve, update, and
 ## ADDED Requirements
 
 ### Requirement: Responsibilities are a fixed read-only list
-The system SHALL return the predefined responsibilities on `GET /api/v1/responsibilities` as a JSON array ordered ascending by `name` ignoring case. There SHALL be exactly eight: `Approve-Propagation`, `Edit-Flag`, `Manage-Flag`, `Manage-Workspace`, `View-Environment`, `View-Flag`, `View-Workflow`, `View-Workspace`. Each element SHALL contain exactly `name` and `implies` (an array of the names of the other responsibilities it covers). `Manage-Flag` means create, edit, and delete of flags and SHALL imply `Edit-Flag` and `View-Flag`; `Manage-Workspace` means create, edit, and delete of workspaces and SHALL imply `View-Workspace` (there is no separate edit-workspace responsibility); every other responsibility SHALL imply nothing. Responsibilities SHALL NOT be creatable, changeable, or deletable through the API.
+The system SHALL return exactly eight predefined responsibilities on `GET /api/v1/responsibilities` as a JSON array ordered ascending by `name` ignoring case: `Approve-Propagation`, `Edit-Flag`, `Manage-Flag`, `Manage-Workspace`, `View-Environment`, `View-Flag`, `View-Workflow`, `View-Workspace`. Each element SHALL contain exactly `name` and `implies`. Responsibilities SHALL NOT be creatable, changeable, or deletable through the API.
 
 #### Scenario: The eight responsibilities are listed
 - **WHEN** a client sends `GET /api/v1/responsibilities`
 - **THEN** the response is 200 with exactly eight elements in the order `Approve-Propagation`, `Edit-Flag`, `Manage-Flag`, `Manage-Workspace`, `View-Environment`, `View-Flag`, `View-Workflow`, `View-Workspace`, each containing exactly `name` and `implies`
 
-#### Scenario: Implications are reported
-- **WHEN** a client lists the responsibilities
-- **THEN** `Manage-Flag` has `implies` `["Edit-Flag","View-Flag"]` (in that order), `Manage-Workspace` has `["View-Workspace"]`, and the other six have `[]`
-
 #### Scenario: Responsibilities cannot be written
 - **WHEN** a client sends `POST /api/v1/responsibilities` with body `{"name":"Delete-Flag"}`
 - **THEN** the response is 405 `application/problem+json` and a later list still returns exactly eight elements
 
-### Requirement: Role response body
-Every role returned by the API SHALL contain exactly `id` (UUID), `name`, `description`, `grants`, `effectiveGrants`, `createdAt`, and `updatedAt` (ISO-8601 UTC). `grants` SHALL be the explicitly granted responsibilities and `effectiveGrants` the explicit grants plus the grants they imply on the same environment, without duplicates. Each element of both arrays SHALL contain exactly `responsibility` and `environment`, where `environment` is an object of exactly `id` and `name` (the environment's current name). Both arrays SHALL be ordered ascending by `responsibility` ignoring case, then by environment `name`. The version SHALL NOT appear in the body.
+### Requirement: Responsibility implications
+The `implies` array of a responsibility SHALL hold the names of the other responsibilities it covers. `Manage-Flag` means create, edit, and delete of flags and SHALL imply `Edit-Flag` and `View-Flag`; `Manage-Workspace` means create, edit, and delete of workspaces and SHALL imply `View-Workspace` (there is no separate edit-workspace responsibility); every other responsibility SHALL imply nothing.
 
-#### Scenario: Body properties
-- **WHEN** a client creates a role and retrieves it
-- **THEN** both bodies contain exactly the properties `id`, `name`, `description`, `grants`, `effectiveGrants`, `createdAt`, and `updatedAt`, and every grant contains exactly `responsibility` and `environment`, where `environment` contains exactly `id` and `name`
+#### Scenario: Implications are reported
+- **WHEN** a client lists the responsibilities
+- **THEN** `Manage-Flag` has `implies` `["Edit-Flag","View-Flag"]` (in that order), `Manage-Workspace` has `["View-Workspace"]`, and the other six have `[]`
+
+### Requirement: Role response body
+Every role returned by the API SHALL contain exactly `id` (UUID), `name`, `description`, `grants`, `effectiveGrants`, `createdAt`, and `updatedAt` (ISO-8601 UTC). `grants` SHALL be the explicitly granted responsibilities and `effectiveGrants` the explicit grants plus the grants they imply on the same environment, without duplicates. The version SHALL NOT appear in the body.
 
 #### Scenario: Effective grants include implied grants
 - **WHEN** a role's only explicit grant is `Manage-Flag` on `Dev`
@@ -40,20 +39,30 @@ Every role returned by the API SHALL contain exactly `id` (UUID), `name`, `descr
 - **WHEN** a role's only explicit grant is `Manage-Flag` on `Dev`
 - **THEN** `effectiveGrants` contains no grant on `Test`, `Stage`, or `Production`
 
+### Requirement: Role grant elements
+Each element of `grants` and of `effectiveGrants` SHALL contain exactly `responsibility` and `environment`, where `environment` is an object of exactly `id` and `name` (the environment's current name). Both arrays SHALL be ordered ascending by `responsibility` ignoring case, then by environment `name`.
+
+#### Scenario: Body properties
+- **WHEN** a client creates a role and retrieves it
+- **THEN** both bodies contain exactly the properties `id`, `name`, `description`, `grants`, `effectiveGrants`, `createdAt`, and `updatedAt`, and every grant contains exactly `responsibility` and `environment`, where `environment` contains exactly `id` and `name`
+
 ### Requirement: Create a role
-The system SHALL create a role on `POST /api/v1/roles` from a JSON body with `name` and `description` only. On success the response SHALL be 201 with a `Location` header ending `/api/v1/roles/{id}`, an `ETag` header `"1"`, and a body as defined in "Role response body". A new role SHALL start with the default grants: `View-Environment`, `View-Flag`, `View-Workflow`, and `View-Workspace` on every environment that exists at creation. A request SHALL NOT accept `grants` or `effectiveGrants` as properties.
+The system SHALL create a role on `POST /api/v1/roles` from a JSON body with `name` and `description` only. On success the response SHALL be 201 with a `Location` header ending `/api/v1/roles/{id}`, an `ETag` header `"1"`, and a body as defined in "Role response body". A request SHALL NOT accept `grants` or `effectiveGrants` as properties.
 
 #### Scenario: Create a role
 - **WHEN** a client sends `POST /api/v1/roles` with body `{"name":"Auditor","description":"Reads everything"}` on a system with the four seeded environments
 - **THEN** the response is 201 with `ETag` `"1"`, a `Location` ending `/api/v1/roles/{id}`, equal `createdAt` and `updatedAt`, the submitted `name` and `description`, and `grants` holding exactly 16 elements: each of the four default views on `Dev`, `Production`, `Stage`, and `Test`
 
-#### Scenario: A new role's effective grants equal its default grants
-- **WHEN** a client creates a role
-- **THEN** `effectiveGrants` has the same 16 elements as `grants`
-
 #### Scenario: Grants cannot be supplied on create
 - **WHEN** a client sends a create body that is otherwise valid but also contains `grants`
 - **THEN** the response is 400 with an `errors` entry for `grants` and no role is stored
+
+### Requirement: A new role starts with default grants
+A new role SHALL start with the default grants `View-Environment`, `View-Flag`, `View-Workflow`, and `View-Workspace` on every environment that exists at creation.
+
+#### Scenario: A new role's effective grants equal its default grants
+- **WHEN** a client creates a role
+- **THEN** `effectiveGrants` has the same 16 elements as `grants`
 
 ### Requirement: Role name rules
 `name` SHALL be required, 3 to 35 characters, and contain only the letters `A-Z` and `a-z`, digits `0-9`, and `-`. The name SHALL be stored exactly as submitted. A violation on create or update SHALL return 400 `application/problem+json` with an `errors` entry whose `field` is `name` and whose `code` and `message` are non-empty, changing nothing.
@@ -125,7 +134,7 @@ No two roles SHALL have names that are equal ignoring letter case. A create or u
 - **THEN** each response is 400 with an `errors` entry for `description`
 
 ### Requirement: Seeded roles exist from the start
-The system SHALL provide, when freshly initialized, exactly six roles, each with a non-blank description of at most 255 characters, `ETag` `"1"`, and ISO-8601 UTC `createdAt` and `updatedAt`: `Admin`, `Business-Owner`, `Developer`, `Manager`, `Team-Lead`, and `Tester`. Their names use hyphens, not spaces, to satisfy the role name rules. Their identifiers SHALL be UUIDs that do not change between retrievals. Seeded roles SHALL be stored explicitly and SHALL be exposed through the same body as any other role.
+The system SHALL provide, when freshly initialized, exactly six roles: `Admin`, `Business-Owner`, `Developer`, `Manager`, `Team-Lead`, and `Tester` (hyphenated to satisfy the role name rules). Each SHALL have a non-blank description (at most 255 characters), `ETag` `"1"`, ISO-8601 UTC timestamps, and a UUID that does not change between retrievals, and SHALL use the same body as any other role.
 
 #### Scenario: A fresh system lists the six roles
 - **WHEN** a client lists roles on a freshly initialized system
@@ -136,7 +145,7 @@ The system SHALL provide, when freshly initialized, exactly six roles, each with
 - **THEN** the response is 200 with `name` `Developer` and a non-blank `description`
 
 ### Requirement: Seeded role grants
-On a freshly initialized system every seeded role SHALL hold `View-Environment`, `View-Flag`, `View-Workflow`, and `View-Workspace` on all four seeded environments (`Dev`, `Test`, `Stage`, `Production`), plus exactly these further explicit grants and no others: `Admin` all eight responsibilities on all four environments; `Developer` `Manage-Flag` on `Dev`; `Tester` `Edit-Flag` and `Approve-Propagation` on `Test`; `Team-Lead` `Edit-Flag` and `Approve-Propagation` on `Test` and `Stage`; `Manager` `Manage-Flag`, `Manage-Workspace`, and `Approve-Propagation` on all four environments; `Business-Owner` `Edit-Flag` and `Approve-Propagation` on `Stage` and `Production`.
+On a freshly initialized system every seeded role SHALL hold `View-Environment`, `View-Flag`, `View-Workflow`, and `View-Workspace` on all four seeded environments (`Dev`, `Test`, `Stage`, `Production`), plus exactly the further explicit grants stated in this and the next two requirements and no others. `Admin` SHALL hold all eight responsibilities on all four environments; `Developer` SHALL also hold `Manage-Flag` on `Dev`.
 
 #### Scenario: Admin holds everything
 - **WHEN** a client retrieves `Admin` on a freshly initialized system
@@ -146,6 +155,17 @@ On a freshly initialized system every seeded role SHALL hold `View-Environment`,
 - **WHEN** a client retrieves `Developer` on a freshly initialized system
 - **THEN** `grants` contains exactly 17 elements: the four default views on all four environments plus `Manage-Flag` on `Dev`, and `effectiveGrants` contains exactly 18 elements, the same 17 plus `Edit-Flag` on `Dev`
 
+#### Scenario: Every seeded role can view everything
+- **WHEN** a client retrieves each of the six seeded roles on a freshly initialized system
+- **THEN** each `grants` array contains `View-Environment`, `View-Flag`, `View-Workflow`, and `View-Workspace` on `Dev`, `Test`, `Stage`, and `Production`
+
+#### Scenario: No seeded role holds more than listed
+- **WHEN** a client retrieves `Tester` on a freshly initialized system
+- **THEN** `grants` contains no `Manage-Flag`, no `Manage-Workspace`, no `Edit-Flag` on `Dev`, `Stage`, or `Production`, and no `Approve-Propagation` outside `Test`
+
+### Requirement: Seeded Tester and Team-Lead grants
+In addition to the default views, `Tester` SHALL hold `Edit-Flag` and `Approve-Propagation` on `Test`, and `Team-Lead` SHALL hold `Edit-Flag` and `Approve-Propagation` on `Test` and `Stage`, on a freshly initialized system.
+
 #### Scenario: Tester edits and approves in Test only
 - **WHEN** a client retrieves `Tester` on a freshly initialized system
 - **THEN** `grants` contains exactly 18 elements: the four default views on all four environments plus `Edit-Flag` on `Test` and `Approve-Propagation` on `Test`
@@ -154,6 +174,9 @@ On a freshly initialized system every seeded role SHALL hold `View-Environment`,
 - **WHEN** a client retrieves `Team-Lead` on a freshly initialized system
 - **THEN** `grants` contains exactly 20 elements: the four default views on all four environments plus `Edit-Flag` and `Approve-Propagation` on each of `Test` and `Stage`
 
+### Requirement: Seeded Manager and Business-Owner grants
+In addition to the default views, `Manager` SHALL hold `Manage-Flag`, `Manage-Workspace`, and `Approve-Propagation` on all four environments, and `Business-Owner` SHALL hold `Edit-Flag` and `Approve-Propagation` on `Stage` and `Production`, on a freshly initialized system.
+
 #### Scenario: Manager manages everywhere
 - **WHEN** a client retrieves `Manager` on a freshly initialized system
 - **THEN** `grants` contains exactly 28 elements: the four default views plus `Manage-Flag`, `Manage-Workspace`, and `Approve-Propagation`, each on all four environments, and `effectiveGrants` contains exactly 32 elements, the same 28 plus `Edit-Flag` on all four environments
@@ -161,14 +184,6 @@ On a freshly initialized system every seeded role SHALL hold `View-Environment`,
 #### Scenario: Business-Owner edits and approves in Stage and Production
 - **WHEN** a client retrieves `Business-Owner` on a freshly initialized system
 - **THEN** `grants` contains exactly 20 elements: the four default views on all four environments plus `Edit-Flag` and `Approve-Propagation` on each of `Stage` and `Production`
-
-#### Scenario: Every seeded role can view everything
-- **WHEN** a client retrieves each of the six seeded roles on a freshly initialized system
-- **THEN** each `grants` array contains `View-Environment`, `View-Flag`, `View-Workflow`, and `View-Workspace` on `Dev`, `Test`, `Stage`, and `Production`
-
-#### Scenario: No seeded role holds more than listed
-- **WHEN** a client retrieves `Tester` on a freshly initialized system
-- **THEN** `grants` contains no `Manage-Flag`, no `Manage-Workspace`, no `Edit-Flag` on `Dev`, `Stage`, or `Production`, and no `Approve-Propagation` outside `Test`
 
 ### Requirement: List roles
 The system SHALL return all roles on `GET /api/v1/roles`, without paging, as a JSON array ordered ascending by name ignoring case, each element having the role body properties.
@@ -261,19 +276,11 @@ The system SHALL refuse every request to remove a grant from the `Admin` role wi
 - **THEN** the response is 409, not 200
 
 ### Requirement: Add a grant to a role
-The system SHALL add one grant on `PUT /api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}`, where `{responsibility}` is one of the eight responsibility names matched exactly (case-sensitive) and `{environmentId}` is the identifier of an existing environment, with no request body. The response SHALL be 200 with the role body. Adding a grant the role already holds explicitly SHALL succeed with 200, change nothing, and leave `ETag` and `updatedAt` unchanged; adding a new grant SHALL increment `ETag` and set `updatedAt`. Adding a responsibility that is already implied SHALL record it as an explicit grant. An unknown role, an unknown responsibility, or an unknown environment SHALL return 404 `application/problem+json`; a malformed UUID in the path SHALL return 400.
+The system SHALL add one grant on `PUT /api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}` (no request body; `{responsibility}` matched exactly, case-sensitive) and respond 200 with the role body, incrementing `ETag` and setting `updatedAt` when a new grant is added. An unknown role, responsibility, or environment SHALL return 404 `application/problem+json`; a malformed UUID in the path SHALL return 400.
 
 #### Scenario: Add a grant
 - **WHEN** `Tester` has `ETag` `"1"` and a client adds `Edit-Flag` on `Dev` to it
 - **THEN** the response is 200 and `grants` contains `Edit-Flag` on `Dev` in addition to its previous 18 elements, and `ETag` is `"2"`
-
-#### Scenario: Adding the same grant twice is idempotent
-- **WHEN** a client adds `Edit-Flag` on `Dev` to `Tester` and then repeats the same request
-- **THEN** both responses are 200, `grants` contains `Edit-Flag` on `Dev` exactly once, and the `ETag` after the second request equals the `ETag` after the first
-
-#### Scenario: Adding an implied grant records it explicitly
-- **WHEN** `Developer` holds `Manage-Flag` on `Dev` and a client adds `Edit-Flag` on `Dev` to it
-- **THEN** the response is 200, `grants` contains `Edit-Flag` on `Dev`, and `effectiveGrants` is unchanged
 
 #### Scenario: Add to an unknown role
 - **WHEN** a client adds a grant to an identifier that matches no role
@@ -295,12 +302,23 @@ The system SHALL add one grant on `PUT /api/v1/roles/{roleId}/grants/{responsibi
 - **WHEN** a client sends `PUT /api/v1/roles/not-a-uuid/grants/Edit-Flag/environments/{environmentId}`
 - **THEN** the response is 400 `application/problem+json`
 
+### Requirement: Adding an existing grant is idempotent
+Adding a grant the role already holds explicitly SHALL succeed with 200, change nothing, and leave `ETag` and `updatedAt` unchanged. Adding a responsibility that is already implied SHALL record it as an explicit grant.
+
+#### Scenario: Adding the same grant twice is idempotent
+- **WHEN** a client adds `Edit-Flag` on `Dev` to `Tester` and then repeats the same request
+- **THEN** both responses are 200, `grants` contains `Edit-Flag` on `Dev` exactly once, and the `ETag` after the second request equals the `ETag` after the first
+
+#### Scenario: Adding an implied grant records it explicitly
+- **WHEN** `Developer` holds `Manage-Flag` on `Dev` and a client adds `Edit-Flag` on `Dev` to it
+- **THEN** the response is 200, `grants` contains `Edit-Flag` on `Dev`, and `effectiveGrants` is unchanged
+
 #### Scenario: Add a grant to Admin is accepted
 - **WHEN** a client adds `Manage-Flag` on `Dev` to `Admin`, which already holds it
 - **THEN** the response is 200 and `Admin` is unchanged
 
 ### Requirement: Remove a grant from a role
-The system SHALL remove one grant on `DELETE /api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}`, with the same path rules as adding a grant, and respond 200 with the role body. Removing a grant the role does not hold explicitly SHALL succeed with 200, change nothing, and leave `ETag` and `updatedAt` unchanged; removing a held grant SHALL increment `ETag` and set `updatedAt`. Removing a responsibility SHALL NOT remove other explicit grants, including ones it implies. Removal from `Admin` is governed by "Admin cannot lose grants". An unknown role, responsibility, or environment SHALL return 404.
+The system SHALL remove one grant on `DELETE /api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}`, with the same path rules as adding a grant, and respond 200 with the role body. Removing a held grant SHALL increment `ETag` and set `updatedAt`. Removal from `Admin` is governed by "Admin cannot lose grants". An unknown role, responsibility, or environment SHALL return 404.
 
 #### Scenario: Remove a grant
 - **WHEN** `Developer` has `ETag` `"1"` and a client removes `Manage-Flag` on `Dev` from it
@@ -309,14 +327,6 @@ The system SHALL remove one grant on `DELETE /api/v1/roles/{roleId}/grants/{resp
 #### Scenario: Removing a default view is allowed
 - **WHEN** a client removes `View-Workflow` on `Production` from `Tester`
 - **THEN** the response is 200 and `grants` no longer contains `View-Workflow` on `Production`
-
-#### Scenario: Removing the same grant twice is idempotent
-- **WHEN** a client removes `Manage-Flag` on `Dev` from `Developer` and then repeats the request
-- **THEN** both responses are 200 and the `ETag` after the second equals the `ETag` after the first
-
-#### Scenario: Removing a manage grant keeps explicit implied grants
-- **WHEN** a role holds explicit `Manage-Flag` and `Edit-Flag` on `Dev` and a client removes `Manage-Flag` on `Dev`
-- **THEN** the response is 200 and `grants` still contains `Edit-Flag` on `Dev`
 
 #### Scenario: Remove from an unknown role
 - **WHEN** a client removes a grant from an identifier that matches no role
@@ -330,8 +340,19 @@ The system SHALL remove one grant on `DELETE /api/v1/roles/{roleId}/grants/{resp
 - **WHEN** a client removes `Edit-Flag` on a well-formed UUID that matches no environment
 - **THEN** the response is 404
 
+### Requirement: Removing a grant is idempotent and isolated
+Removing a grant the role does not hold explicitly SHALL succeed with 200, change nothing, and leave `ETag` and `updatedAt` unchanged. Removing a responsibility SHALL NOT remove other explicit grants, including ones it implies.
+
+#### Scenario: Removing the same grant twice is idempotent
+- **WHEN** a client removes `Manage-Flag` on `Dev` from `Developer` and then repeats the request
+- **THEN** both responses are 200 and the `ETag` after the second equals the `ETag` after the first
+
+#### Scenario: Removing a manage grant keeps explicit implied grants
+- **WHEN** a role holds explicit `Manage-Flag` and `Edit-Flag` on `Dev` and a client removes `Manage-Flag` on `Dev`
+- **THEN** the response is 200 and `grants` still contains `Edit-Flag` on `Dev`
+
 ### Requirement: Grants are bound to the environment identifier
-A grant SHALL refer to its environment by identifier, not by name. Renaming an environment SHALL NOT change, add, or remove any grant, and every grant that refers to it SHALL show the new name. The seeded grants on `Dev` SHALL stay attached to the seeded `Dev` environment after it is renamed.
+A grant SHALL refer to its environment by identifier, not by name. Renaming an environment SHALL NOT change, add, or remove any grant, and every grant that refers to it SHALL show the new name. The seeded grants on `Dev` SHALL stay attached to the seeded `Dev` environment after it is renamed. Neither a rename nor the removal of grants by deleting an environment SHALL change a role's `ETag` or `updatedAt`.
 
 #### Scenario: Renaming an environment keeps grants
 - **WHEN** the seeded environment `Dev` is renamed `Development` and a client retrieves `Developer`
@@ -357,7 +378,7 @@ A grant addition colliding with the deletion of the environment it names SHALL n
 - **THEN** every `environment.id` in every `grants` and `effectiveGrants` array can be retrieved from `/api/v1/environments`
 
 ### Requirement: Role optimistic concurrency
-The system SHALL keep a numeric version per role, exposed as a quoted-decimal `ETag` and omitted from the body, incremented by every update and by every grant addition or removal that changes the grants, and not changed by the removal of grants through deletion of an environment or by an environment rename. Update, delete, grant addition, and grant removal SHALL accept an optional `If-Match`, proceed when it is omitted or matches, and otherwise return 412 `application/problem+json` without changing state. An update without `If-Match` that still conflicts after 10 retries SHALL return 409 with `title` `Concurrent update conflict` without applying the change.
+The system SHALL keep a numeric version per role, exposed as a quoted-decimal `ETag` and omitted from the body, incremented by every update and by every grant addition or removal that changes the grants. Update, delete, grant addition, and grant removal SHALL accept an optional `If-Match`, proceed when it is omitted or matches, and otherwise return 412 `application/problem+json` without changing state.
 
 #### Scenario: Matching If-Match
 - **WHEN** a role with `ETag` `"1"` is updated with `If-Match: "1"`
@@ -383,12 +404,15 @@ The system SHALL keep a numeric version per role, exposed as a quoted-decimal `E
 - **WHEN** `Admin` has `ETag` `"2"` and is deleted with `If-Match: "1"`
 - **THEN** the response is 412 and `Admin` still exists
 
+### Requirement: Role update retries are bounded
+An update without `If-Match` that still conflicts after 10 retries SHALL return 409 with `title` `Concurrent update conflict` without applying the change.
+
 #### Scenario: Retries are exhausted
 - **WHEN** concurrent changes defeat an update without `If-Match` on the initial attempt and all 10 retries
 - **THEN** the response is 409 with `title` `Concurrent update conflict` and the change is not applied
 
 ### Requirement: Role error precedence
-When an update has several faults, only the first in this order SHALL be reported: invalid body (400), unknown role (404), stale `If-Match` (412), changed name of Admin (409), name taken by another role (409). When a delete has several faults, only the first in this order SHALL be reported: unknown role (404), stale `If-Match` (412), Admin (409). When a grant removal has several faults, only the first in this order SHALL be reported: malformed path identifier (400), unknown role (404), unknown responsibility (404), unknown environment (404), stale `If-Match` (412), Admin (409).
+When an update has several faults, only the first in this order SHALL be reported: invalid body (400), unknown role (404), stale `If-Match` (412), changed name of Admin (409), name taken by another role (409). When a delete has several faults, only the first in this order SHALL be reported: unknown role (404), stale `If-Match` (412), Admin (409).
 
 #### Scenario: Invalid body is reported before an unknown role
 - **WHEN** an update with a 2-character `name` targets an identifier that matches no role
@@ -405,6 +429,9 @@ When an update has several faults, only the first in this order SHALL be reporte
 #### Scenario: Unknown role is reported before a stale tag on delete
 - **WHEN** a client deletes an identifier that matches no role with `If-Match: "1"`
 - **THEN** the response is 404
+
+### Requirement: Role grant removal error precedence
+When a grant removal has several faults, only the first in this order SHALL be reported: malformed path identifier (400), unknown role (404), unknown responsibility (404), unknown environment (404), stale `If-Match` (412), Admin (409).
 
 #### Scenario: Stale tag is reported before Admin protection on grant removal
 - **WHEN** `Admin` with `ETag` `"1"` has a grant removed with `If-Match: "2"`

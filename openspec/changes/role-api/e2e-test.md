@@ -40,7 +40,7 @@ Every journey is API-only and uses the Playwright `request` fixture; no browser 
 - **GIVEN** a new role at `ETag: "1"` with 16 default grants on the seeded environments
 - **WHEN** the client adds `Manage-Flag` on Dev, repeats it, removes it, repeats the removal, then removes the default `View-Workflow` on Production
 - **THEN** add: 200, `ETag: "2"`, 17 grants including `Manage-Flag@Dev`, 18 effective grants adding `Edit-Flag@Dev`. Repeat add: 200, same body, `ETag: "2"`, same `updatedAt`, grant present once. Remove: 200, `ETag: "3"`, back to the 16 defaults (grants and effective). Repeat remove: 200, same body and `ETag: "3"`. Default-view removal: 200, `ETag: "4"`, 15 grants; a read agrees.
-- **Spec:** Add a grant; Adding the same grant twice is idempotent; Remove a grant; Removing the same grant twice is idempotent; Removing a default view is allowed; Role optimistic concurrency (version moves only on a change)
+- **Spec:** Add a grant; Adding the same grant twice is idempotent; Remove a grant; Removing the same grant twice is idempotent; Removing a default view is allowed; Role optimistic concurrency (version moves only on a change; see also "Adding an existing grant is idempotent" and "Removing a grant is idempotent and isolated")
 - **Test:** `tests/e2e/roles.spec.ts` :: `adding and removing a grant moves the ETag, and a repeat changes nothing`
 
 ### Journey: implied grants are effective, stay in one environment, and survive removal of the grant that implied them

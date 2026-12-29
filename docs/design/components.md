@@ -25,13 +25,14 @@ flowchart TD
         FSvc["FeatureFlagService<br/>locks, checks, retry, TransactionalOperator"]
         FMapper["FeatureFlagMapper<br/>MapStruct"]
         FModels["FeatureFlagRequest, FeatureFlagResponse"]
-        RCtrl["RoleController - PLANNED<br/>roles CRUD, grant add and remove"]
-        RespCtrl["ResponsibilityController - PLANNED<br/>static read-only list"]
-        RSvc["RoleService - PLANNED<br/>TransactionalOperator, lock order, retry, Admin rules"]
-        RMapper["RoleMapper, RoleRequest, RoleResponse - PLANNED"]
+        RCtrl["RoleController<br/>/api/v1/roles: CRUD, grant add and remove"]
+        RespCtrl["ResponsibilityController<br/>/api/v1/responsibilities, static read-only list"]
+        RSvc["RoleService<br/>TransactionalOperator, lock order, retry, Admin rules"]
+        RMapper["RoleMapper<br/>MapStruct"]
+        RModels["RoleRequest, RoleResponse, GrantResponse, GrantEnvironmentResponse, ResponsibilityResponse"]
     end
     subgraph PersistenceModule ["featurix-persistence"]
-        Repo["EnvironmentRepository<br/>incl. lockAllByIdIn"]
+        Repo["EnvironmentRepository<br/>incl. lockAllByIdIn, lockAll"]
         Entity["EnvironmentEntity"]
         WRepo["WorkflowRepository<br/>incl. lockById"]
         WWriter["WorkflowStepWriter<br/>one multi-row insert"]
@@ -41,14 +42,14 @@ flowchart TD
         WsEntity["WorkspaceEntity, WorkspaceRow"]
         WsFk["WorkspaceDefaultWorkflowForeignKey<br/>recognises default-workflow failure"]
         FkShared["ForeignKeyViolation<br/>shared check, lives in workflow.repository"]
-        Changelog["Liquibase changelog<br/>001 environments, 002 workflows, 003 workspaces, 004 feature flags"]
+        Changelog["Liquibase changelog<br/>001 environments, 002 workflows, 003 workspaces, 004 feature flags, 005 roles"]
         FRepo["FeatureFlagRepository<br/>visible-name query, list and row reads"]
         FEnt["FeatureFlagEntity<br/>value held as driver Json"]
         FShare["FeatureFlagShareWriter<br/>DELETE then INSERT"]
         FFk["FeatureFlagWorkspaceForeignKey<br/>recognises owner and share failure"]
-        RRepo["RoleRepository, RoleEntity, RoleGrantRow - PLANNED<br/>joined reads, lockById, row-count deletes"]
-        RWriter["RoleGrantWriter - PLANNED<br/>ON CONFLICT DO NOTHING, rows affected"]
-        RChangelog["005-create-roles.yaml - PLANNED<br/>changesets 010 to 014"]
+        RRepo["RoleRepository, RoleEntity, RoleGrantRow<br/>joined reads, lockById, row-count deletes"]
+        RWriter["RoleGrantWriter, RoleGrantInsert<br/>ON CONFLICT DO NOTHING, rows affected"]
+        RFk["RoleGrantForeignKey<br/>recognises environment failure on a grant insert"]
     end
     subgraph CoreModule ["featurix-core"]
         Domain["Environment record"]
@@ -60,8 +61,8 @@ flowchart TD
         FFlag["FeatureFlag record, FeatureFlagValue, FeatureFlagType<br/>per-type rules, UnixCronExpression"]
         FFRules["FeatureFlagRules<br/>name, description and share limits"]
         FErrs["Feature flag exceptions<br/>incl. FeatureFlagNameClashException"]
-        RDomain["Responsibility, Role, RoleGrant, RoleRules - PLANNED<br/>implication, effective grants, Admin id, default views"]
-        RErrs["Role exceptions - PLANNED"]
+        RDomain["Responsibility, Role, RoleGrant, RoleRules<br/>implication, effective grants, Admin id, default views"]
+        RErrs["Role exceptions<br/>incl. Admin protection and unknown responsibility"]
         Engine["Evaluation engine - PLANNED"]
     end
     Ctrl --> Svc
@@ -142,17 +143,26 @@ flowchart TD
     WSpSvc -->|"namesUsingWorkspace when a workspace delete is refused"| FSvc
     WSpSvc -->|"recognises owner and share failure only"| FFk
     Svc -.->|"PLANNED"| Engine
-    RCtrl -.-> RSvc
-    RCtrl -.-> RMapper
-    RespCtrl -.-> RDomain
-    RSvc -.-> RRepo
-    RSvc -.-> RWriter
-    RSvc -.->|"lockAllByIdIn and lockAll before a grant write"| Repo
-    RSvc -.-> RDomain
-    RSvc -.-> RErrs
-    RMapper -.-> RDomain
-    Advice -.->|"maps role exceptions"| RErrs
+    RCtrl --> RSvc
+    RCtrl --> RMapper
+    RCtrl --> RModels
+    RCtrl --> IfMatch
+    RespCtrl --> RDomain
+    App -->|"provides Clock"| RSvc
+    RSvc --> RRepo
+    RSvc --> RWriter
+    RSvc -->|"lockAllByIdIn and lockAll before a grant write"| Repo
+    RSvc -->|"recognises environment failure only"| RFk
+    RSvc --> RDomain
+    RSvc --> RErrs
+    RSvc --> IfMatch
+    RSvc --> Helpers
+    RMapper --> RDomain
+    RMapper --> RModels
+    RFk --> FkShared
+    Json -->|"strict JSON codecs"| RCtrl
+    Advice -->|"maps role exceptions"| RErrs
 
     classDef planned stroke-dasharray:5 5,stroke:#888,fill:#fafafa;
-    class Engine,RCtrl,RespCtrl,RSvc,RMapper,RRepo,RWriter,RChangelog,RDomain,RErrs planned;
+    class Engine planned;
 ```

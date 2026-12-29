@@ -220,7 +220,7 @@ Real instances only; **no collaborator exists**, so no mocks, and a fabricated m
 - **Mocked / real:** nothing mocked. **Teardown:** none.
 
 ### Test: manageFlagImpliesEditThenViewAndManageWorkspaceImpliesViewWorkspace
-- **Spec scenario:** Responsibilities are a fixed read-only list / Implications are reported
+- **Spec scenario:** Responsibility implications / Implications are reported
 - **Arrange / Act:** as above.
 - **Assert:** `Manage-Flag.implies == ["Edit-Flag","View-Flag"]` (order significant); `Manage-Workspace.implies == ["View-Workspace"]`; the other six `implies` are `[]` (an empty array, not absent or null).
 - **Mocked / real:** nothing mocked. **Teardown:** none.
@@ -237,7 +237,7 @@ Real instances only; **no collaborator exists**, so no mocks, and a fabricated m
 Setup: `@BeforeEach` builds the host as in section 1; valid body `{"name":"Auditor","description":"Reads everything"}`. Helpers `post`, `put`, `assertFieldError(result, status, field, code)`. Rejection cases assert `verifyNoInteractions(roleService)`, which is the "no role is stored" half.
 
 ### Test: roleBodiesHaveExactlySevenPropertiesAndNoVersion
-- **Spec scenario:** Role response body / Body properties
+- **Spec scenario:** Role grant elements / Body properties
 - **Arrange:** `roleService.create(..)` and `get(..)` return a `Role` at version 7 with one explicit grant `(Manage-Flag, Dev)`.
 - **Act:** `POST /api/v1/roles`, then `GET /api/v1/roles/{id}`.
 - **Assert:** both bodies' property names equal exactly `{id, name, description, grants, effectiveGrants, createdAt, updatedAt}`; every `grants` and `effectiveGrants` element has exactly `{responsibility, environment}` and `environment` has exactly `{id, name}`; `createdAt` and `updatedAt` parse as ISO-8601 UTC (`Z`); GET `ETag` is `"7"`, POST `Location` ends `/api/v1/roles/{id}`; no property named `version`.
@@ -366,7 +366,7 @@ Setup: `new RoleService(roleRepository, roleGrantWriter, environmentRepository, 
 - **Mocked / real:** [S]. **Teardown:** [S].
 
 ### Test: exhaustedUpdateRetriesReturn409ConcurrentUpdateConflict
-- **Spec scenario:** Role optimistic concurrency / Retries are exhausted
+- **Spec scenario:** Role update retries are bounded / Retries are exhausted
 - **Arrange:** `findById` returns Developer; `save` is a `Mono.defer` answer that counts subscriptions and errors with `OptimisticLockingFailureException` every time.
 - **Act:** valid `PUT` with no `If-Match`.
 - **Assert:** 409 `application/problem+json`, `title` `Concurrent update conflict`; save subscriptions == 11 (initial plus 10); `transactionalOperator.transactional` called 11 times (each attempt its own transaction); the response is not 200. Real-database exhaustion needs eleven consecutive lost races and is not reproducible (section 12).
@@ -394,7 +394,7 @@ Setup: `new RoleService(roleRepository, roleGrantWriter, environmentRepository, 
 - **Mocked / real:** [S]. **Teardown:** [S].
 
 ### Test: staleTagIsReportedBeforeAdminProtectionOnGrantRemoval
-- **Spec scenario:** Role error precedence / Stale tag is reported before Admin protection on grant removal
+- **Spec scenario:** Role grant removal error precedence / Stale tag is reported before Admin protection on grant removal
 - **Arrange:** `lockById(ADMIN_ID)` returns Admin at version 1; `existsById(ENV_DEV)` true.
 - **Act:** `DELETE` the Admin grant `Manage-Flag` on Dev with `If-Match: "2"`.
 - **Assert:** 412 (not 409); `roleGrantWriter.delete` and `save` never called.
@@ -421,7 +421,7 @@ Setup: `new RoleService(roleRepository, roleGrantWriter, environmentRepository, 
 - **Mocked / real:** [I]. **Teardown:** [I].
 
 ### Test: newRolesEffectiveGrantsEqualItsSixteenDefaultGrants
-- **Spec scenario:** Create a role / A new role's effective grants equal its default grants
+- **Spec scenario:** A new role starts with default grants / A new role's effective grants equal its default grants
 - **Arrange:** `fourEnvironments()`.
 - **Act:** create a role.
 - **Assert:** `effectiveGrants` has 16 elements and equals `grants` element for element in order (the views imply nothing).
@@ -557,7 +557,7 @@ Setup: `new RoleService(roleRepository, roleGrantWriter, environmentRepository, 
 - **Mocked / real:** [I]. **Teardown:** [I].
 
 ### Test: removingManageFlagKeepsExplicitEditFlag
-- **Spec scenario:** Remove a grant from a role / Removing a manage grant keeps explicit implied grants
+- **Spec scenario:** Removing a grant is idempotent and isolated / Removing a manage grant keeps explicit implied grants
 - **Arrange:** role; `addGrant(Manage-Flag, Dev)` then `addGrant(Edit-Flag, Dev)`; ETag now `"3"`.
 - **Act:** `removeGrant(Manage-Flag, Dev)`.
 - **Assert:** 200; `grants` still contains `Edit-Flag` on `Dev` and no `Manage-Flag` on `Dev`; `effectiveGrants` still contains `Edit-Flag` on `Dev` and no `View-Flag` loss (the default `View-Flag` on `Dev` remains); `ETag` `"4"`.
@@ -715,25 +715,25 @@ Setup: `@SpringBootTest(RANDOM_PORT)`, `@Tag("integration")`, own container via 
 - **Mocked / real:** [F]. **Teardown:** none.
 
 ### Test: testerHasEighteenGrants
-- **Spec scenario:** Seeded role grants / Tester edits and approves in Test only
+- **Spec scenario:** Seeded Tester and Team-Lead grants / Tester edits and approves in Test only
 - **Arrange / Act:** `GET` `Tester`.
 - **Assert:** `grants` size 18 and equals the 16 default views plus `Edit-Flag@Test` and `Approve-Propagation@Test`.
 - **Mocked / real:** [F]. **Teardown:** none.
 
 ### Test: teamLeadHasTwentyGrants
-- **Spec scenario:** Seeded role grants / Team-Lead edits and approves in Test and Stage
+- **Spec scenario:** Seeded Tester and Team-Lead grants / Team-Lead edits and approves in Test and Stage
 - **Arrange / Act:** `GET` `Team-Lead`.
 - **Assert:** `grants` size 20 equals the 16 views plus `Edit-Flag` and `Approve-Propagation` on each of `Test` and `Stage`.
 - **Mocked / real:** [F]. **Teardown:** none.
 
 ### Test: managerHasTwentyEightGrantsAndThirtyTwoEffectiveGrants
-- **Spec scenario:** Seeded role grants / Manager manages everywhere
+- **Spec scenario:** Seeded Manager and Business-Owner grants / Manager manages everywhere
 - **Arrange / Act:** `GET` `Manager`.
 - **Assert:** `grants` size 28 equals the 16 views plus `Manage-Flag`, `Manage-Workspace`, `Approve-Propagation` on all four environments; `effectiveGrants` size 32 equals those 28 plus `Edit-Flag` on all four.
 - **Mocked / real:** [F]. **Teardown:** none.
 
 ### Test: businessOwnerHasTwentyGrants
-- **Spec scenario:** Seeded role grants / Business-Owner edits and approves in Stage and Production
+- **Spec scenario:** Seeded Manager and Business-Owner grants / Business-Owner edits and approves in Stage and Production
 - **Arrange / Act:** `GET` `Business-Owner`.
 - **Assert:** `grants` size 20 equals the 16 views plus `Edit-Flag` and `Approve-Propagation` on each of `Stage` and `Production`.
 - **Mocked / real:** [F]. **Teardown:** none.
@@ -800,7 +800,7 @@ Setup: `@SpringBootTest(RANDOM_PORT)`, `@Tag("integration")`, own container via 
 - **Mocked / real:** [F]. **Teardown:** `DELETE` `Sandbox` in `finally`.
 
 ### Test: addingAHeldGrantToAdminIsA200NoOp
-- **Spec scenario:** Add a grant to a role / Add a grant to Admin is accepted
+- **Spec scenario:** Adding an existing grant is idempotent / Add a grant to Admin is accepted
 - **Arrange:** capture Admin's body, `ETag`, `updatedAt`.
 - **Act:** `PUT .../grants/Manage-Flag/environments/{devId}` on Admin.
 - **Assert:** 200; the body equals the capture; `ETag` `"1"`; `updatedAt` unchanged (a no-op, so the F class stays unmutated).
@@ -841,14 +841,14 @@ Base: `@SpringBootTest`, `@Tag("integration")`, own container, `@BeforeEach Seed
 - **Mocked / real:** [M]. **Teardown:** restore.
 
 ### Test: addingTheSameGrantTwiceChangesNothingTheSecondTime
-- **Spec scenario:** Add a grant to a role / Adding the same grant twice is idempotent
+- **Spec scenario:** Adding an existing grant is idempotent / Adding the same grant twice is idempotent
 - **Arrange:** `Tester`; `Dev` id.
 - **Act:** the same `PUT` twice; capture the response of each.
 - **Assert:** both 200; `grants` contains `Edit-Flag@Dev` exactly once; `ETag` after the second equals the first (`"2"`); `updatedAt` after the second equals the first; `SELECT count(*) FROM role_grants WHERE role_id = <Tester> AND responsibility = 'Edit-Flag'` is 2 (Test and Dev), not 3.
 - **Mocked / real:** [M]. **Teardown:** restore.
 
 ### Test: addingAnImpliedGrantRecordsItExplicitlyAndEffectiveGrantsStayEqual
-- **Spec scenario:** Add a grant to a role / Adding an implied grant records it explicitly
+- **Spec scenario:** Adding an existing grant is idempotent / Adding an implied grant records it explicitly
 - **Arrange:** `Developer` (17 grants, `Manage-Flag@Dev`); capture `effectiveGrants` (18) and `ETag` `"1"`.
 - **Act:** `PUT .../grants/Edit-Flag/environments/{devId}`.
 - **Assert:** 200; `grants` has 18 elements and contains `Edit-Flag@Dev`; `effectiveGrants` equals the captured 18 element for element; `ETag` is `"2"` (the stored explicit grants changed even though the effective set did not: confirmed rule).
@@ -869,7 +869,7 @@ Base: `@SpringBootTest`, `@Tag("integration")`, own container, `@BeforeEach Seed
 - **Mocked / real:** [M]. **Teardown:** restore.
 
 ### Test: removingTheSameGrantTwiceChangesNothingTheSecondTime
-- **Spec scenario:** Remove a grant from a role / Removing the same grant twice is idempotent
+- **Spec scenario:** Removing a grant is idempotent and isolated / Removing the same grant twice is idempotent
 - **Arrange:** `Developer`.
 - **Act:** `DELETE .../grants/Manage-Flag/environments/{devId}` twice.
 - **Assert:** both 200; `ETag` after the first `"2"` and after the second `"2"`; `updatedAt` equal across both; `grants` holds the 16 views after each.
@@ -1055,7 +1055,7 @@ Every one of the 101 scenarios has an assertable test above; none was dropped. L
 5. **The M reset mechanism is unverified** (section 2): whether pooled R2DBC connections survive `dropAll` + `update`. Fallback is one mutating test per class with its own container.
 6. **Unauthenticated access (UA01-UA03) cannot fail today**: they pass only because no authentication exists, so they are regression guards, not defect finders.
 7. **The Admin grant gap is service-only.** The trigger guards only the `roles` row; removal of an Admin grant by raw SQL is allowed (pinned by `databaseAllowsDeletingAnAdminGrant`). Scenarios AG01 and AG02 therefore prove the API refusal, not a database guarantee. Recorded in `design.md` as known.
-8. **ETag after an environment cascade (E05)** is now stated by the spec (both in "Delete an environment" and in "Role optimistic concurrency") and is asserted at the API and with a direct SQL read of `roles.version` and `updated_at`. It rests on the design choice that the cascade writes no role row; if the implementation ever saves roles on cascade, E05 fails.
+8. **ETag after an environment cascade (E05)** is now stated by the spec (in "Environment deletion leaves roles unchanged" and in "Grants are bound to the environment identifier") and is asserted at the API and with a direct SQL read of `roles.version` and `updated_at`. It rests on the design choice that the cascade writes no role row; if the implementation ever saves roles on cascade, E05 fails.
 9. **Startup halt** (the `012` precondition) is asserted at Liquibase level only, not through Spring Boot startup failure; no startup-failure harness exists in the repository.
 10. **Field-error code strings** (`INVALID_LENGTH` etc.) are inherited from the workspace plan and must be confirmed against the role `FieldErrors` usage when built.
 11. **Overlap is deliberate in G08**: it cannot fail unless G03's exact-set check is weakened; kept because the spec names it as a scenario.

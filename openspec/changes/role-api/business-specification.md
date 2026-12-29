@@ -90,12 +90,12 @@ Not part of this change: roles are only recorded. Nothing yet checks them, so no
 
 | Feature | Business outcome | Status |
 | :-- | :-- | :-- |
-| Role definitions | Create, view, change and remove named roles with a name and description | In progress: specified, not yet built |
-| Fixed responsibilities | Eight predefined responsibilities, each viewable with what it includes | In progress: specified, not yet built |
-| Responsibilities per environment | Give or take away a responsibility for a role on a single environment; see what a role effectively holds | In progress: specified, not yet built |
-| Provided roles | Admin, Developer, Tester, Team-Lead, Manager and Business-Owner ready on a new installation | In progress: specified, not yet built |
-| Protected Admin | Admin cannot be renamed, removed or stripped of responsibilities | In progress: specified, not yet built |
-| Environment removal clears role responsibilities | Removing an environment also removes the responsibilities held on it | In progress: specified, not yet built |
+| Role definitions | Create, view, change and remove named roles with a name and description | Delivered |
+| Fixed responsibilities | Eight predefined responsibilities, each viewable with what it includes | Delivered |
+| Responsibilities per environment | Give or take away a responsibility for a role on a single environment; see what a role effectively holds | Delivered |
+| Provided roles | Admin, Developer, Tester, Team-Lead, Manager and Business-Owner ready on a new installation | Delivered |
+| Protected Admin | Admin cannot be renamed, removed or stripped of responsibilities | Delivered |
+| Environment removal clears role responsibilities | Removing an environment also removes the responsibilities held on it | Delivered |
 | Role-based access | Restrict actions by user role | Planned: nothing checks roles yet |
 | Assigning people to roles, first Admin | Put users into roles and set up the first Admin | Planned: later change |
 
@@ -103,11 +103,11 @@ Not part of this change: roles are only recorded. Nothing yet checks them, so no
 
 | Change | Date | What it added to the product |
 | :-- | :-- | :-- |
-| role-api | 2026-12-29 | Roles with per-environment responsibilities, six provided roles and a protected Admin (specified, in progress); removing an environment removes its responsibilities. |
+| role-api | 2026-12-29 | Roles with per-environment responsibilities, six provided roles and a protected Admin; removing an environment removes its responsibilities. |
 
 ## Open points
 
 - **OQ-5 (deferred; owner Sambasiva Reddy):** once users can be put into roles, must the platform always keep at least one Admin user? Deferred to the later change that assigns users to roles.
-- **Status basis.** Nothing is built yet. Every row above is marked in progress or planned, not delivered; it moves to delivered only after the work is done and checked.
+- **Status basis.** Role definitions are delivered and offered to other software only: no sign-in, no access checks, no screens. Role-based access and assigning people to roles remain planned. The Delivered rows rest on the report that all tasks are done, the full test suite passes and the end-to-end journeys passed; this step did not re-run them.
 - **Names with spaces.** The provided roles Team-Lead and Business-Owner use hyphens, because the name rule (BR-57) does not allow spaces.
 - **Later environments.** An environment added after the first start gives no role any responsibility, including Admin (BR-60). Confirmed by the user as intended.

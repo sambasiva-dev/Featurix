@@ -1,10 +1,10 @@
 # Dashboard and Access
 
-The visual dashboard, roles, and role-based access for dashboard users. The dashboard is `planned` — nothing is built yet. Role definitions are `in progress`: specified, not yet built. Nothing checks roles yet; role-based access stays `planned`.
+The visual dashboard, roles, and role-based access for dashboard users. The dashboard is `planned` — nothing is built yet. Role definitions are `delivered` and offered to other software only. Nothing checks roles yet; role-based access and assigning people to roles stay `planned`.
 
 ## Overview
 
-The organisation defines roles: named sets of responsibilities, each held for particular environments. There are eight fixed responsibilities (View-Flag, Edit-Flag, Manage-Flag, View-Environment, View-Workflow, View-Workspace, Manage-Workspace, Approve-Propagation); "Manage" means create, edit and delete and includes the lesser responsibilities for that kind of item. Six roles are provided from the first start: Admin, Developer, Tester, Team-Lead, Manager and Business-Owner. Roles are offered to other software only, once built: there are no screens, no sign-in, and no check that stops anyone from doing anything. Assigning people to roles is planned and not part of this change.
+The organisation defines roles: named sets of responsibilities, each held for particular environments. There are eight fixed responsibilities (View-Flag, Edit-Flag, Manage-Flag, View-Environment, View-Workflow, View-Workspace, Manage-Workspace, Approve-Propagation); "Manage" means create, edit and delete and includes the lesser responsibilities for that kind of item. Six roles are provided from the first start: Admin, Developer, Tester, Team-Lead, Manager and Business-Owner. Roles are offered to other software only: there are no screens, no sign-in, and no check that stops anyone from doing anything. Assigning people to roles is planned and not part of this change.
 
 ## Journeys
 
@@ -60,11 +60,11 @@ The organisation defines roles: named sets of responsibilities, each held for pa
 | Real-time feature status | See feature status across all environments in real time | planned |
 | Promotion tracking | Follow pipeline promotion with visual stage tracking | planned |
 | Audit history timeline | View changes and promotions on a timeline | planned |
-| Role definitions | Create, view, change and remove named roles with a name and description | in progress — specified, not yet built |
-| Fixed responsibilities | Eight predefined responsibilities, each viewable with what it includes | in progress — specified, not yet built |
-| Responsibilities per environment | Give or take away a responsibility for a role on a single environment; see what a role effectively holds | in progress — specified, not yet built |
-| Provided roles | Admin, Developer, Tester, Team-Lead, Manager and Business-Owner ready on a new installation | in progress — specified, not yet built |
-| Protected Admin | Admin cannot be renamed, removed or stripped of responsibilities | in progress — specified, not yet built |
+| Role definitions | Create, view, change and remove named roles with a name and description | delivered |
+| Fixed responsibilities | Eight predefined responsibilities, each viewable with what it includes | delivered |
+| Responsibilities per environment | Give or take away a responsibility for a role on a single environment; see what a role effectively holds | delivered |
+| Provided roles | Admin, Developer, Tester, Team-Lead, Manager and Business-Owner ready on a new installation | delivered |
+| Protected Admin | Admin cannot be renamed, removed or stripped of responsibilities | delivered |
 | Role-based access | Restrict dashboard actions by user role | planned — nothing checks roles yet |
 | Assigning people to roles, first Admin | Put users into roles and set up the first Admin | planned — later change |
 
