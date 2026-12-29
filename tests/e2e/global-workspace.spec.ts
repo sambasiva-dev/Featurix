@@ -31,7 +31,7 @@ test.describe('fresh system', () => {
 
   test('a fresh system lists only Global, which uses Standard Release', async ({ request }) => {
     // GIVEN a freshly migrated deployment
-    // WHEN an anonymous client lists workspaces
+    // WHEN a client with the admin token lists workspaces
     const response = await request.get(WORKSPACES);
 
     // THEN exactly one workspace is returned, Global, whose default workflow is Standard Release

@@ -1,37 +1,55 @@
 package io.featurix;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The shared client never sends an {@code Authorization} header.
+ * Environment endpoints require a valid token. The shared {@code client} still sends an {@code ADMIN} token for
+ * fixtures; every call under test goes through {@link #send} with exactly the {@code Authorization} header it names.
+ * I-50 (read lists the seeded environments) lives in {@link SeededTokenAccessIT}.
  */
-class EnvironmentAnonymousAccessIT extends AbstractApiIT {
+class EnvironmentAnonymousAccessIT extends AbstractSecurityIT {
+
+    private static final String BODY = "{\"name\":\"NoAuth\",\"description\":\"No credentials\"}";
 
     @Test
-    void listWithoutAuthorizationHeaderReturns200Not401Or403() {
-        String id = insert("QA", null, 1L).id().toString();
+    @DisplayName("I-51 environments: write with a valid token succeeds")
+    void writeWithValidTokenReturns201() {
+        Reply created = postAs(tokens.noRoles(), PATH, BODY);
 
-        Response response = get(PATH);
-
-        assertNotEquals(401, response.status());
-        assertNotEquals(403, response.status());
-        assertEquals(200, response.status());
-        assertEquals(id, response.body().get(0).path("id").asString());
+        assertEquals(201, created.status(), created.text());
+        assertEquals("NoAuth", created.json().path("name").asString());
+        assertEquals(200, get(PATH + "/" + created.json().path("id").asString()).status());
     }
 
     @Test
-    void createWithoutAuthorizationHeaderReturns201Not401Or403() {
-        Response created = post("{\"name\":\"NoAuth\",\"description\":\"No credentials\"}");
+    @DisplayName("I-52 environments: read without a token is rejected")
+    void listWithoutAuthorizationHeaderReturns401() {
+        insert("QA", null, 1L);
 
-        assertNotEquals(401, created.status());
-        assertNotEquals(403, created.status());
-        assertEquals(201, created.status());
-        assertEquals("NoAuth", created.text("name"));
-        assertEquals(PATH + "/" + created.id(), created.headers().getLocation().toString());
-        assertEquals("\"1\"", created.etag());
-        assertEquals(200, get(PATH + "/" + created.id()).status());
+        Reply response = getAs(null, PATH);
+
+        assertUnauthorizedNoToken(response, PATH);
+    }
+
+    @Test
+    @DisplayName("I-53 environments: write without a token is rejected and stores nothing")
+    void createWithoutAuthorizationHeaderReturns401AndStoresNothing() {
+        long before = environmentCount();
+
+        Reply created = postAs(null, PATH, BODY);
+
+        assertUnauthorizedNoToken(created, PATH);
+        assertEquals(before, environmentCount());
+        assertTrue(get(PATH).body().valueStream().noneMatch(item -> "NoAuth".equals(item.path("name").asString())));
+    }
+
+    @Test
+    @DisplayName("I-54 environments: expired token is rejected")
+    void expiredTokenReturns401() {
+        assertUnauthorizedInvalidToken(getAs(tokens.expired(120), PATH), PATH);
     }
 }

@@ -56,6 +56,9 @@ context: |
     - 2026-12-23: No dedicated performance environment; spike and soak scenarios are not run for now.
     - 2026-12-23: Final code review step disabled for now; skip final-code-review until re-enabled -- owner Sambasiva Reddy.
     - "OPEN (deferred while final-code-review is disabled): escalated reviewer binding .opencode/agents/senior-staff-reviewer-escalated.md is pinned to anthropic/claude-sonnet-5-5 instead of Opus 5.5; portable bindings were not edited during bootstrap -- owner Sambasiva Reddy."
+    - 2026-12-29: API authentication is JWT bearer (Spring Security resource server) on every /api/v1 route; role writes need the featurix-admin role; GET /actuator/health is open; no auth-off toggle in any profile (change enable-jwt-auth).
+    - "OPEN: the real identity provider and its claim shape (issuer, audience, tenant id, roles claim) are unconfirmed; claim names and values are configuration with Entra-style defaults (tid, aud, roles). Must be confirmed before production -- owner Sambasiva Reddy."
+    - "OPEN: transport security (TLS in front of the API) is undecided; bearer tokens travel over plain HTTP until it is -- owner Sambasiva Reddy."
 
 # Per-artifact rules. READ BY THE CLI and surfaced as `rules` in
 # `openspec instructions <artifact-id> --change <name> --json`. This is what routes each artifact

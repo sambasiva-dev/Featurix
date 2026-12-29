@@ -10,3 +10,4 @@
 | 2026-12-28 | workspace-api | Workspaces are added as a persistence, core and API module set; a guarded Global workspace and seeded Standard Release are stored through migration 003; a workflow used as a workspace default cannot be deleted. |
 | 2026-12-28 | feature-flag-api | Adds `feature_flags` and `feature_flag_shares` (JSONB), `/api/v1/features`, a core Jackson dependency; workspace delete refused while a flag uses it |
 | 2026-12-29 | role-api | Adds `roles` and `role_grants` (cascade from roles and environments), core role model, `/api/v1/roles` and `/api/v1/responsibilities`; environment delete cascades grants; 256KB codec limit pinned |
+| 2026-12-29 | enable-jwt-auth | Adds io.featurix.security JWT filter chain, open actuator health, mock IdP and API service in compose, Dockerfile; every /api/v1 route needs a bearer token; no schema change |

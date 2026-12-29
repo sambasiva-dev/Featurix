@@ -93,6 +93,23 @@ npm install -g @fission-ai/openspec@latest
 ```
 
 
+### Running the API locally (authentication)
+
+Every `/api/v1` route needs a bearer JWT (valid signature, issuer, expiry, audience and tenant). `docker compose up --build` starts PostgreSQL, the API and a mock OAuth2 server for local development and tests. Get a token from the mock (client-credentials flow, any `client_secret` works) and send it as `Authorization: Bearer <token>`:
+
+```
+curl -s -X POST http://localhost:8081/featurix/token \
+  -d grant_type=client_credentials -d client_id=featurix-admin-client -d client_secret=dev
+```
+
+| Mock client | Token |
+| :-- | :-- |
+| `featurix-admin-client` | valid, with the `featurix-admin` role (needed for POST, PUT and DELETE under `/api/v1/roles`) |
+| `featurix-reader-client` | valid, without `featurix-admin` (403 on role writes, 200 elsewhere) |
+| `featurix-wrong-audience-client`, `featurix-wrong-tenant-client` | rejected with 401 |
+
+`GET /actuator/health` needs no token. The API refuses to start without `FEATURIX_SECURITY_ISSUER`, `FEATURIX_SECURITY_AUDIENCE` and `FEATURIX_SECURITY_TENANT_ID`; the `local` Spring profile supplies dev values that match the compose mock.
+
 ### Preferred Way of Writing Code
 
 Write code through OpenSpec, in this order: **explore → propose → apply → archive**. Do not write, modify, or delete application code without an OpenSpec change proposal.

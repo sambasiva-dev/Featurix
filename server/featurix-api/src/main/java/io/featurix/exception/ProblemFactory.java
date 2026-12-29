@@ -234,6 +234,30 @@ public final class ProblemFactory {
     }
 
     /**
+     * Creates a 401 problem for a request without a valid bearer token. The title and detail are fixed text, so the
+     * cause of the rejection cannot be told from the response and nothing from the request is echoed.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail unauthorized(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.UNAUTHORIZED, "unauthorized", "Unauthorized",
+                "A valid bearer token is required.", null);
+    }
+
+    /**
+     * Creates a 403 problem for an authenticated caller who lacks the role the request needs. The title and detail
+     * are fixed text.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail forbidden(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.FORBIDDEN, "forbidden", "Forbidden",
+                "The caller is not allowed to perform this operation.", null);
+    }
+
+    /**
      * Creates a problem for a request the framework rejected, keeping its status.
      *
      * @param exchange current exchange providing the request instance path

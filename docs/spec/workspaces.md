@@ -8,7 +8,7 @@ A workspace is a named place where a team keeps its feature toggles. Each worksp
 
 The organisation also has one workspace, Global, present from the first start. Everyone shares it. Its name never changes, and it cannot be removed. Its description and default workflow can be changed.
 
-Workspaces are offered to other software only: there are no screens yet, no sign-in or permission check, and no history of changes or removals. Moving a release along a workflow is not part of this component yet. Feature flags placed in workspaces are described in the feature flags component (`docs/spec/feature-flags.md`); a workspace that owns or shares a flag cannot be removed (BR-34).
+Workspaces are offered to other software only: there are no screens yet and no history of changes or removals. Moving a release along a workflow is not part of this component yet. Feature flags placed in workspaces are described in the feature flags component (`docs/spec/feature-flags.md`); a workspace that owns or shares a flag cannot be removed (BR-34).
 
 ## Journeys
 
@@ -55,7 +55,7 @@ Workspaces are offered to other software only: there are no screens yet, no sign
 | BR-29 | The name Global is reserved for the Global workspace: no other workspace can take it, in any capital letters. | workspace-api |
 | BR-30 | A workspace change or removal that states an out-of-date version is refused and changes nothing. A change that states no version goes ahead, but if other changes to the same workspace keep getting in its way, the platform gives up and asks the user to try again. | workspace-api |
 | BR-31 | A workspace request that is badly formed, too large to accept, or contains details the platform does not recognise is refused as a whole, and nothing changes. | workspace-api |
-| BR-32 | Workspaces can currently be viewed and managed without signing in. This is temporary, until access control is delivered. | workspace-api |
+| BR-32 | Workspaces can be viewed and managed by any signed-in caller; see BR-68 to BR-71 in `docs/spec/dashboard-access.md`. | enable-jwt-auth |
 | BR-33 | A workspace save and a workflow removal that collide at the same moment end in one of two ways: the workspace is saved and the removal is refused, or the removal completes and the workspace save is refused. A workspace never ends up with a default workflow that has been removed. | workspace-api |
 | BR-34 | A workspace that owns a feature flag, or has a feature flag shared with it, cannot be removed. The refusal names every such flag. If the flags it owns or shares stop being so at the moment the removal is being refused, the removal is tried again, up to 10 times; if it is still refused each time, the platform asks the user to try again. Global is refused first, as always. | feature-flag-api; see feature flags BR-50 |
 

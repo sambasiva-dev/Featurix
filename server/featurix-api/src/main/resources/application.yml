@@ -20,3 +20,16 @@ spring:
   web:
     error:
       include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only the health endpoint is exposed; every other actuator route answers 401 or 404.
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        # No liveness/readiness groups: the body stays exactly {"status":"UP"}.
+        enabled: false

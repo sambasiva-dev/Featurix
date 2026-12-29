@@ -449,13 +449,25 @@ Every feature flag API error SHALL be `application/problem+json` containing `tit
 - **WHEN** a client sends a create request whose body is larger than 256 KB
 - **THEN** the response is a 4xx `application/problem+json`, not a 5xx, and nothing is stored
 
-### Requirement: Unauthenticated access to the Feature Flag API
-The Feature Flag API SHALL process requests without authentication or authorization credentials. This is an accepted risk: the user has accepted it, and authentication is deferred to a later change.
+### Requirement: Feature Flag API requires a valid token
+The Feature Flag API SHALL require a valid JWT bearer token on every request, as defined by the `api-authentication` capability. Any valid token SHALL be allowed to read and write feature flags; no role is required. The earlier accepted risk of an open API no longer applies.
 
-#### Scenario: Read without credentials
-- **WHEN** a client lists feature flags without an `Authorization` header
+#### Scenario: Read with a valid token succeeds
+- **WHEN** a client lists feature flags with a valid token that has no roles
 - **THEN** the response is 200
 
-#### Scenario: Write without credentials
-- **WHEN** a client creates a valid feature flag without an `Authorization` header
+#### Scenario: Write with a valid token succeeds
+- **WHEN** a client creates a valid feature flag with a valid token that has no roles
 - **THEN** the response is 201
+
+#### Scenario: Read without a token is rejected
+- **WHEN** a client lists feature flags without an `Authorization` header
+- **THEN** the response is 401 `application/problem+json`
+
+#### Scenario: Write without a token is rejected and stores nothing
+- **WHEN** a client creates a valid feature flag without an `Authorization` header
+- **THEN** the response is 401 `application/problem+json` and no feature flag is created
+
+#### Scenario: Token with a bad signature is rejected
+- **WHEN** a client lists feature flags with a token whose payload was altered after signing
+- **THEN** the response is 401

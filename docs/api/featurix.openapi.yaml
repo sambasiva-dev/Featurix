@@ -18,12 +18,19 @@ info:
     description and default workflow may change. `Standard Release` cannot be deleted while `Global` uses it.
 
     Roles bundle grants: a grant is one of eight fixed responsibilities held on one environment. Roles and grants are
-    recorded only; no API is restricted by them yet. Six roles are seeded (`Admin`, `Business-Owner`, `Developer`,
+    recorded only; they do not decide what a caller may do. Six roles are seeded (`Admin`, `Business-Owner`, `Developer`,
     `Manager`, `Team-Lead`, `Tester`). `Admin` cannot be deleted, renamed or lose grants.
+
+    Every `/api/v1` route requires a bearer JWT issued by the configured identity provider (`Authorization: Bearer
+    <token>`); a missing, invalid or expired token is answered `401`. Reading is open to every authenticated caller.
+    The five role writes (create, update and delete a role, add and remove a grant) additionally require the
+    `featurix-admin` role in the token's `roles` claim; without it they are answered `403`. Only
+    `GET /actuator/health` needs no token.
 servers:
   - url: http://localhost:8080
     description: Local development
-security: []
+security:
+  - bearerAuth: []
 tags:
   - name: Environments
     description: Manage environments
@@ -37,7 +44,26 @@ tags:
     description: Manage roles and their grants of responsibilities on environments
   - name: Responsibilities
     description: The fixed, read-only list of responsibilities
+  - name: Health
+    description: Liveness probe, the only route that needs no token
 paths:
+  /actuator/health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check that the API is up
+      description: Open to every caller; any `Authorization` header is ignored.
+      security: []
+      responses:
+        '200':
+          description: The API is up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: UP
+
   /api/v1/environments:
     get:
       tags: [Environments]
@@ -64,6 +90,8 @@ paths:
                   description: Live environment serving end users
                   createdAt: '2026-12-02T10:20:00Z'
                   updatedAt: '2026-12-02T11:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
     post:
       tags: [Environments]
@@ -93,6 +121,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Environment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -116,6 +146,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Environment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -150,6 +182,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Environment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
 
@@ -175,6 +209,8 @@ paths:
       responses:
         '204':
           description: Environment deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -211,6 +247,8 @@ paths:
                       name: Prod
                   createdAt: '2026-12-27T10:00:00Z'
                   updatedAt: '2026-12-27T10:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
     post:
       tags: [Workflows]
@@ -246,6 +284,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Workflow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -268,6 +308,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Workflow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -303,6 +345,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Workflow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -323,6 +367,8 @@ paths:
       responses:
         '204':
           description: Workflow deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -348,6 +394,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Workspaces]
       operationId: createWorkspace
@@ -381,6 +429,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -403,6 +453,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -439,6 +491,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -460,6 +514,8 @@ paths:
       responses:
         '204':
           description: Workspace deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -495,6 +551,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/FeatureFlag'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -536,6 +594,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FeatureFlag'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -558,6 +618,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FeatureFlag'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -598,6 +660,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FeatureFlag'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -624,6 +688,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Responsibility'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
 
@@ -642,6 +708,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Roles]
       operationId: createRole
@@ -673,6 +741,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -697,6 +769,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -727,6 +801,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -749,6 +827,10 @@ paths:
       responses:
         '204':
           description: Role deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -784,6 +866,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -810,6 +896,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -820,6 +910,14 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A JWT signed by the configured issuer, for the `featurix-api` audience and the configured tenant. The
+        `featurix-admin` value in the `roles` claim allows the role writes.
   parameters:
     EnvironmentId:
       name: environmentId
@@ -893,6 +991,14 @@ components:
         example: '"3"'
 
   schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: Always `UP` when the API answers
+          example: UP
     EnvironmentRequest:
       type: object
       description: Payload for creating or updating an environment
@@ -1346,6 +1452,38 @@ components:
           example: Name must be between 1 and 36 characters.
 
   responses:
+    Unauthorized:
+      description: |
+        The bearer token is missing, malformed, expired, not yet valid, wrongly signed, or issued for another issuer,
+        audience or tenant. Nothing is read or changed.
+      headers:
+        WWW-Authenticate:
+          description: The `Bearer` challenge; carries `error="invalid_token"` when a token was presented
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            type: https://featurix.io/problems/unauthorized
+            title: Unauthorized
+            status: 401
+            detail: A valid bearer token is required.
+            instance: /api/v1/environments
+    Forbidden:
+      description: The token is valid but lacks the `featurix-admin` role this write needs; nothing changes
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            type: https://featurix.io/problems/forbidden
+            title: Forbidden
+            status: 403
+            detail: The token does not grant access to this operation.
+            instance: /api/v1/roles
     MethodNotAllowed:
       description: The method is not supported on this path; nothing changes
       content:

@@ -50,12 +50,14 @@ class SeededSystemIT {
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
         PostgresSupport.register(registry, POSTGRES);
+        MockOAuth2Support.register(registry);
     }
 
     @BeforeEach
     void bindClient(@Value("${local.server.port}") int port) {
         client = WebTestClient.bindToServer()
                 .baseUrl("http://localhost:" + port)
+                .defaultHeader("Authorization", "Bearer " + MockOAuth2Support.tokens().admin())
                 .responseTimeout(Duration.ofSeconds(20))
                 .build();
     }

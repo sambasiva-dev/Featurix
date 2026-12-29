@@ -1,0 +1,9 @@
+# Development values for the `local` profile only: the mock identity provider of docker-compose.yml.
+# Never merge these into application.yml; the API refuses to start without these settings in any other profile.
+featurix:
+  security:
+    # What the mock puts in `iss` when a client reaches it on the host-published port.
+    issuer: http://localhost:8081/featurix
+    audience: featurix-api
+    tenant-id: 11111111-1111-1111-1111-111111111111
+    jwk-set-uri: http://localhost:8081/featurix/jwks

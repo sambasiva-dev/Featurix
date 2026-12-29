@@ -204,17 +204,6 @@ All 4xx error responses SHALL use `Content-Type: application/problem+json` and S
 - **WHEN** a client sends `GET /api/v1/environments/{environmentId}` for an unknown UUID
 - **THEN** the response has `Content-Type: application/problem+json`, `status` `404`, `instance` equal to the request path, no `stackTrace` or `trace` properties, and `detail` free of exception class names
 
-### Requirement: Unauthenticated access to the Environment API
-The Environment API SHALL process requests without requiring authentication or authorization credentials; the capability does not define roles, tokens, or access restrictions.
-
-#### Scenario: Read without credentials succeeds
-- **WHEN** a client sends `GET /api/v1/environments` without an `Authorization` header
-- **THEN** the response is 200 and not 401 or 403
-
-#### Scenario: Write without credentials succeeds
-- **WHEN** a client sends `POST /api/v1/environments` with a valid body and without an `Authorization` header
-- **THEN** the response is 201 and not 401 or 403
-
 ### Requirement: An environment used by a workflow is not deleted
 If an environment is used by any workflow, the system SHALL NOT delete it and SHALL return 409 `application/problem+json` whose `detail` names every workflow using it. A stale `If-Match` SHALL still return 412.
 
@@ -251,3 +240,26 @@ When an environment is deleted, the roles that held grants on it SHALL still exi
 #### Scenario: Cascade does not change role versions
 - **WHEN** `Tester` has `ETag` `"2"` after being granted `View-Flag` on `Sandbox`, and `Sandbox` is deleted
 - **THEN** the response is 204, and retrieving `Tester` returns `ETag` `"2"` and an `updatedAt` equal to the value before the delete
+
+### Requirement: Environment API requires a valid token
+The Environment API SHALL require a valid JWT bearer token on every request, as defined by the `api-authentication` capability. Any valid token SHALL be allowed to read and write environments; no role is required.
+
+#### Scenario: Read with a valid token succeeds
+- **WHEN** a client sends `GET /api/v1/environments` with a valid token that has no roles
+- **THEN** the response is 200
+
+#### Scenario: Write with a valid token succeeds
+- **WHEN** a client sends `POST /api/v1/environments` with a valid body and a valid token that has no roles
+- **THEN** the response is 201
+
+#### Scenario: Read without a token is rejected
+- **WHEN** a client sends `GET /api/v1/environments` without an `Authorization` header
+- **THEN** the response is 401 `application/problem+json`
+
+#### Scenario: Write without a token is rejected and stores nothing
+- **WHEN** a client sends `POST /api/v1/environments` with a valid body and without an `Authorization` header
+- **THEN** the response is 401 `application/problem+json` and no environment is created
+
+#### Scenario: Expired token is rejected
+- **WHEN** a client sends `GET /api/v1/environments` with a token that expired 120 seconds ago
+- **THEN** the response is 401

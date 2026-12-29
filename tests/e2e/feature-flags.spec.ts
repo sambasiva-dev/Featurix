@@ -920,10 +920,9 @@ test('malformed, unreadable, unknown-field and oversized requests are 4xx proble
   expect(await listFlags(request, payments.name)).toEqual([]);
 });
 
-test('the feature flag API needs no credentials', async ({ request, flags }) => {
-  // SPEC feature-flags: S93, S94. Accepted risk: this passes only while the API is unauthenticated. When authentication
-  // lands, this test is meant to change.
-  // GIVEN the Payments team workspace on a workflow, and a client that sends no Authorization header
+test('the feature flag API serves a client that sends the admin token', async ({ request, flags }) => {
+  // SPEC feature-flags: S93, S94 (the accepted risk ended; the 401 rule is asserted in api-authentication.spec.ts)
+  // GIVEN the Payments team workspace on a workflow, and a client that sends the admin token (the request fixture sends it)
   const workflow = await flags.defaultWorkflow();
   const payments = await flags.workspace('Payments team', workflow.id);
 

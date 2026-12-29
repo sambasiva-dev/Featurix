@@ -30,8 +30,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Full-stack integration harness: the real application on a random port against one shared PostgreSQL container,
- * with an empty {@code environments} table around every test.
+ * Full-stack integration harness: the real application on a random port against one shared PostgreSQL container and
+ * the shared mock identity provider, with an empty {@code environments} table around every test. {@link #client}
+ * sends an {@code ADMIN} bearer token by default, so the existing tests keep their meaning; a test that needs another
+ * identity overrides the {@code Authorization} header per request.
  */
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -57,12 +59,14 @@ abstract class AbstractApiIT {
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
         PostgresSupport.register(registry, POSTGRES);
+        MockOAuth2Support.register(registry);
     }
 
     @BeforeEach
     void prepare(@Value("${local.server.port}") int port) {
         client = WebTestClient.bindToServer()
                 .baseUrl("http://localhost:" + port)
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + MockOAuth2Support.tokens().admin())
                 .responseTimeout(Duration.ofSeconds(20))
                 .build();
         clearAll();

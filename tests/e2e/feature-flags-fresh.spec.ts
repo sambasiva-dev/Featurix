@@ -10,7 +10,7 @@ test.describe('fresh system', () => {
 
   test('a fresh system lists no feature flags', async ({ request }) => {
     // GIVEN a freshly migrated deployment with no feature flag
-    // WHEN an anonymous client lists feature flags with no filter
+    // WHEN a client with the admin token lists feature flags with no filter
     const response = await request.get(FEATURES);
 
     // THEN the response is 200 with an empty array

@@ -31,7 +31,7 @@ test.describe('fresh system', () => {
 
   test('a fresh system lists only Standard Release', async ({ request }) => {
     // GIVEN a freshly migrated deployment, whose only workflow is the seeded Standard Release
-    // WHEN an anonymous client lists workflows
+    // WHEN a client with the admin token lists workflows
     const response = await request.get(WORKFLOWS);
 
     // THEN the response is 200 with exactly one workflow, Standard Release
@@ -671,8 +671,9 @@ test('an update reports the first failing rule in precedence order', async ({ re
   expect(await (await request.get(hotfixPath)).json()).toEqual(hotfix);
 });
 
-test('the workflow API needs no credentials', async ({ request, ledger }) => {
-  // GIVEN two environments and a client that sends no Authorization header (the request fixture sends none)
+test('the workflow API serves a client that sends the admin token', async ({ request, ledger }) => {
+  // GIVEN two environments and a client that sends the admin token (the request fixture sends it). The refusal of a
+  // client without a token is asserted in api-authentication.spec.ts.
   const dev = await ledger.createEnvironment('dev');
   const stage = await ledger.createEnvironment('stage');
 
@@ -684,7 +685,7 @@ test('the workflow API needs no credentials', async ({ request, ledger }) => {
     environmentIds: [dev.id, stage.id],
   });
 
-  // THEN the list is 200 and the create is 201, neither refused for missing credentials
+  // THEN the list is 200 and the create is 201
   expect(list.status()).toBe(200);
   expect(list.headers()['content-type']).toContain('application/json');
   expect(created.status()).toBe(201);

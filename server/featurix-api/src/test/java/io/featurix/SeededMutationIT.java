@@ -36,6 +36,7 @@ abstract class SeededMutationIT {
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
         PostgresSupport.register(registry, POSTGRES);
+        MockOAuth2Support.register(registry);
     }
 
     @BeforeEach
@@ -43,6 +44,7 @@ abstract class SeededMutationIT {
         SeedReset.restore(POSTGRES);
         WebTestClient client = WebTestClient.bindToServer()
                 .baseUrl("http://localhost:" + port)
+                .defaultHeader("Authorization", "Bearer " + MockOAuth2Support.tokens().admin())
                 .responseTimeout(Duration.ofSeconds(20))
                 .build();
         api = new SeededApi(client, connectionFactory);
