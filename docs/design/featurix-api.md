@@ -5,7 +5,15 @@ Path: `server/featurix-api`. Depends on `featurix-core` and `featurix-persistenc
 
 ## Interfaces
 
-Contract: `docs/api/featurix.openapi.yaml`.
+Contract: `docs/api/featurix.openapi.yaml` (`bearerAuth` scheme, reusable 401 and 403 responses).
+
+Every `/api/v1/**` route below requires a valid bearer token (401 `application/problem+json` with `WWW-Authenticate: Bearer` otherwise). POST, PUT and DELETE under `/api/v1/roles/**`, including the grant routes, also need `featurix-admin` in the `roles` claim (403 `application/problem+json` otherwise). Security checks run before body binding and lookup, so 401 and 403 precede every status listed per route. The per-route statuses below do not repeat them.
+
+| Endpoint | Method | Contract | Status |
+| :-- | :-- | :-- | :-- |
+| `/actuator/health` | GET | Open, no token; 200 `{"status":"UP"}` (503 `DOWN`); no details; the only open route | live |
+| any other actuator path, unknown path | any | 401 without a token; with a valid token the normal 404 or 405 | live |
+| `/v3/api-docs` | GET | Not served (no springdoc): 401 without a token, 404 with one | not offered |
 
 | Endpoint | Method | Contract | Status |
 | :-- | :-- | :-- | :-- |
@@ -82,6 +90,16 @@ Contract: `docs/api/featurix.openapi.yaml`.
 - **Roles (role-api):** `RoleController` and `ResponsibilityController` (static list, no service) in `io.featurix.role`, `RoleService` in `io.featurix.role.service`, `RoleMapper` (MapStruct) and `io.featurix.role.model` (`RoleRequest`, `RoleResponse`, `GrantResponse`, `GrantEnvironmentResponse`, `ResponsibilityResponse`). Each write is one `TransactionalOperator` transaction. Role exceptions are mapped in `ApiExceptionHandler`, with `ProblemFactory` types such as `role-name-locked`. Grant add maps a `fk_role_grants_environment` violation (`RoleGrantForeignKey`) to 404 as a backstop to the lock. Create: insert role, `lockAll` environments, insert the four default views, joined read. Update: find, `If-Match`, Admin name check (409, exact `Admin`), `save` (duplicate 409); without `If-Match` up to 10 retries then 409 `Concurrent update conflict`. Delete: find, `If-Match`, Admin refusal, one `DELETE`; grants cascade; no retry loop. Grant add and remove: lock role row, parse the responsibility (404, case-sensitive), environment lookup (add locks `FOR KEY SHARE`), `If-Match`, Admin refusal (remove only), rows-affected write, `save` the role only when a row changed, joined read. `EnvironmentService` is unchanged: the environment delete cascades grants through the database.
 - `If-Match` parsing is shared in `io.featurix.http.IfMatchHeader`; the caller supplies its exception, and `PreconditionFailedException(resource)` names the resource in the 412 text.
 
+## Security (`io.featurix.security`, enable-jwt-auth)
+
+- `SecurityConfiguration` holds the one `SecurityWebFilterChain` and the `ReactiveJwtDecoder`. Rules, first match wins: `GET /actuator/health` permit all; POST, PUT, DELETE on `/api/v1/roles/**` need authority `featurix-admin`; any other `/api/v1/**` and any other exchange need authentication. CSRF, form login, HTTP Basic, logout, sessions and the request cache are off; no CORS. The bearer converter ignores the `Authorization` header on the health route.
+- The decoder is `NimbusReactiveJwtDecoder` (RS256), built from `jwk-set-uri` or from OIDC discovery at the issuer, both read on first use, not at boot. Validators: `JwtTimestampValidator` (60 s), `JwtIssuerValidator`, `AudienceValidator` (string or array claim), `TenantValidator`. A failure that is not a bad-token failure, such as an unreachable key server, is mapped to a bad-token failure, so the caller gets 401, never 500.
+- `RolesAuthorityConverter` turns the configured roles claim (array or space-delimited string; missing claim gives no authorities) into authorities with no prefix and no case folding.
+- `SecurityProperties` is the validated `featurix.security.*` record (settings in `platform.md`).
+- `ProblemAuthenticationEntryPoint` (401) and `ProblemAccessDeniedHandler` (403) write through `ProblemResponseWriter` and `ProblemFactory.unauthorized` and `forbidden`. `FailureReasonMapper` maps Spring, Nimbus and validator failures to the closed `FailureReason` set used in the WARN log line; no token or exception text is logged or returned.
+- `application.yml` exposes only `health` with `show-details: never`. `application-local.yml` carries the dev issuer, audience, tenant and JWKS URI for `spring-boot:run` with profile `local`.
+- No controller, service or mapper changed; `featurix-core` and `featurix-persistence` are untouched.
+
 ## Shared web plumbing (`io.featurix.exception`, `io.featurix.config`)
 
 - `ApiExceptionHandler` (dispatcher only), `FieldErrors` and `InputErrors` (field rules), `ProblemFactory` (resource label), `FieldError`: problem+json with field codes `REQUIRED`,
@@ -105,7 +123,7 @@ Contract: `docs/api/featurix.openapi.yaml`.
 - **Update semantics (feature-flag-api, design.md, D7 Update, ETag and If-Match, F2, F3):** a malformed `If-Match` is 412 before any lookup (F3). When the owner or name changes, every kept share is re-checked against the new owner and the visible-name rule (F2). The update is a full replacement of the body, and the share list is replaced with it.
 - **Workspace delete reacts to the foreign key (feature-flag-api, design.md, D6 Workspace delete refusal path, F4):** no usage check before delete. Rejected: a usage check before delete (a write can commit in between); `WorkspaceService` reading flag tables directly. The dependency runs `WorkspaceService` → `FeatureFlagService` → repositories, with no cycle.
 - **Filter query in one statement (feature-flag-api, design.md, D8 Filter query):** the flags are the union of owned and shared-in ids, joined to all shares, ordered by `name COLLATE "C"`, then position. Rejected: two statements (kept as the fallback if the joined plan is poor).
-- **Authentication (feature-flag-api, proposal.md, accepted risk):** feature flag endpoints are unauthenticated. `FeatureFlagAnonymousAccessIT` (FIT-ANON-01, FIT-ANON-02) passes while that holds, and is expected to change when authentication lands.
+- **Authentication (enable-jwt-auth, design.md):** JWT resource server, authorization in the filter chain rather than `@PreAuthorize` (method security runs after body validation, so a non-admin with a bad body would get 400 not 403), 401 and 403 through `ProblemFactory`, no auth-off toggle. Rejected alternatives are in `platform.md` and the change's `design.md`. `FeatureFlagAnonymousAccessIT` and the four other `*AnonymousAccessIT` classes now assert 401.
 
 - **Role lock order and no grant-side Admin trigger (role-api, design.md, Grant-add versus environment-delete race; Admin is protected):** the lock order is in `platform.md`. Rejected: relying on the foreign key alone; `SERIALIZABLE`. The service is the only protection against losing an Admin grant.
 
@@ -119,4 +137,8 @@ Contract: `docs/api/featurix.openapi.yaml`.
 - **Retry exhaustion is mechanism-only (S76, SVC-20; W9, WS-09, WS-10):** the 11-attempt and generic-409 paths use stubs. The real race is covered by RACE-06 and RACE-07.
 - **Mutation (d) not detected by FIT-UNIQ-10:** the test does not reach the visible-name query under that mutation. `PIT-VIS-03` detects it. The test is kept, not weakened.
 - **Rolling deploy window:** an older instance that deletes a workspace owning a flag answers 500, because it does not map the 23503. The window is the older instances' lifetime after the first flag exists.
-- **Accepted: unauthenticated writes (FIT-ANON-01, FIT-ANON-02).** Any caller can create, rename, share or move a flag until authentication lands.
+- **Real identity provider and claim shape unconfirmed (enable-jwt-auth; owner Sambasiva Reddy):** `tid`, `aud` and `roles` are Entra-style defaults; production is blocked until the real token is checked.
+- **TLS in front of the API undecided (enable-jwt-auth; owner Sambasiva Reddy):** bearer tokens cross plain HTTP until it is decided.
+- **Any valid token may call any non-role API:** tokens do not consult stored roles or grants; per-environment enforcement and user-to-role assignment are not built. No caller-identity audit trail exists.
+- **Open health endpoint:** unauthenticated callers can probe liveness; it shows no details.
+- **JWKS cache lifetime not measured (enable-jwt-auth):** a cached `kid` with new key material is not refetched (401 `invalid signature`); only reachable with the mock.

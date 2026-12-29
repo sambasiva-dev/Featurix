@@ -1,6 +1,6 @@
 # Feature Flags
 
-Named switches that decide what a set of users sees, kept inside workspaces and shared between them. Defining, sharing and listing feature flags is delivered and offered to other software only: there are no screens yet, and no sign-in or permission check (see BR-53 and OQ-1; OQ-1 is answered: anyone who can reach the platform can change flags, an accepted risk). Deciding what each user sees from a flag is planned under evaluation. Removing a flag is planned, but no rule governs it yet and it is not part of this change (see BR-52 and OQ-3).
+Named switches that decide what a set of users sees, kept inside workspaces and shared between them. Defining, sharing and listing feature flags is delivered and offered to other software only: there are no screens yet. Any signed-in caller can view and change flags (see BR-53). Deciding what each user sees from a flag is planned under evaluation. Removing a flag is planned, but no rule governs it yet and it is not part of this change (see BR-52 and OQ-3).
 
 ## Overview
 
@@ -53,14 +53,14 @@ Flag names are kept in capital letters, so `payments-api` and `PAYMENTS-API` are
 | BR-50 | If a flag is defined, changed or shared at the same moment that its workspace is being removed, one of two things happens: the flag is saved and the removal is refused, or the removal completes and the flag change is refused. A flag never refers to a removed workspace. | feature-flag-api; amends workspace removal |
 | BR-51 | When two requests would give one workspace the same name at the same moment, exactly one succeeds and the other is refused. | feature-flag-api |
 | BR-52 | A feature flag cannot be removed in this change. | feature-flag-api |
-| BR-53 | Feature flags can currently be viewed and changed without signing in. This is an accepted risk, temporary until access control is delivered. | feature-flag-api |
+| BR-53 | Feature flags can be viewed and changed by any signed-in caller; the earlier accepted risk of open access has ended. See BR-68 to BR-71 in `docs/spec/dashboard-access.md`. | enable-jwt-auth |
 | BR-54 | A feature flag request that is badly formed, too large to accept, or contains details the platform does not recognise is refused as a whole, and nothing changes. | feature-flag-api |
 
 ## Open questions
 
 | ID | Question | Owner | Linked rules |
 | :-- | :-- | :-- | :-- |
-| OQ-1 | Who may define, change and share feature flags? Until this is decided, anyone who can reach the platform can change them. **Answered:** anyone who can reach the platform can change them; this stays an accepted risk until access control is delivered (BR-53). | Project owner (answered) | BR-53 |
+| OQ-1 | Who may define, change and share feature flags? **Answered:** any signed-in caller (BR-53); finer rules by role are planned. | Project owner (answered) | BR-53 |
 | OQ-2 | **Answered (I1):** a list naming a workspace that does not exist shows not found (404); an empty name stays a refusal (400). | Project owner (answered) | BR-48 |
 | OQ-3 | When, and under which rules, may a feature flag be removed? **Answered:** a flag can be removed at any time, and there is no rule at this moment. Removal is not part of this change; BR-52 stays as it reads, and no removal rule is added. | Project owner (answered) | BR-52 |
 | OQ-4 | What response time is expected when listing a workspace's flags? No target has been set. **Answered:** no target set at present; the performance thresholds remain proposed and non-gating. | Project owner (answered) | BR-46 |

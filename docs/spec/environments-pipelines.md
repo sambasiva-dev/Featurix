@@ -4,7 +4,7 @@ Environments, workflows, promotion pipelines, and approval gates. Environment ma
 
 ## Overview
 
-The platform keeps the list of environments (the stages a release passes through, such as Dev, Test, Stage and Production). Today it is offered to other software only: there are no screens, no sign-in or permission check, and no history of changes or removals. Environments have no promotion order yet. Workflows are offered the same way. A workflow is a named, ordered path through existing environments that a release is meant to follow; defining one moves nothing along it, and moving a release along a workflow is planned.
+The platform keeps the list of environments (the stages a release passes through, such as Dev, Test, Stage and Production). Today it is offered to other software only: there are no screens and no history of changes or removals. Environments have no promotion order yet. Workflows are offered the same way. A workflow is a named, ordered path through existing environments that a release is meant to follow; defining one moves nothing along it, and moving a release along a workflow is planned.
 
 ## Journeys
 
@@ -66,7 +66,7 @@ The platform keeps the list of environments (the stages a release passes through
 | BR-04 | A description is optional and at most 500 characters. | environment-api |
 | BR-05 | A change or removal that states an out-of-date version is refused. One that states no version goes ahead, and can overwrite someone else's change. The exception: if other changes to the same environment keep getting in the way, the platform gives up on the change and asks the user to try again. | environment-api |
 | BR-06 | A request that is badly formed or contains details the platform does not recognise is refused as a whole. | environment-api |
-| BR-07 | Environments can currently be viewed and managed without signing in. This is temporary, until access control is delivered. | environment-api |
+| BR-07 | Environments can be viewed and managed by any signed-in caller; see BR-68 to BR-71 in `docs/spec/dashboard-access.md`. | enable-jwt-auth |
 | BR-08 | A workflow name is required and is 5 to 35 characters. It may use only English letters, digits, spaces and hyphens, and must start and end with a letter or a digit. Repeated spaces or hyphens inside the name are allowed. The name is kept exactly as entered. | workflow-api |
 | BR-09 | Workflow names are unique ignoring capital letters: `Release path` and `RELEASE PATH` cannot both exist. A workflow may change the capital letters of its own name, but cannot take another workflow's name. | workflow-api |
 | BR-10 | A workflow description is required, cannot be blank or only spaces, is at most 255 characters (an emoji counts as two), and cannot contain a hidden null character. It is kept exactly as entered. | workflow-api |
@@ -78,7 +78,7 @@ The platform keeps the list of environments (the stages a release passes through
 | BR-16 | A workflow is saved completely or not at all. If saving fails part way, nothing is saved. If an environment removal and a workflow save collide, either the workflow is saved and the removal is refused, or the environment is removed and the save is refused. A workflow never names a missing environment. | workflow-api |
 | BR-17 | A workflow change or removal that states an out-of-date version is refused and changes nothing. A change that states no version goes ahead, but if other changes to the same workflow keep getting in its way, the platform gives up and asks the user to try again. | workflow-api |
 | BR-18 | A request that is badly formed, too large to accept, or contains details the platform does not recognise is refused as a whole. | workflow-api |
-| BR-19 | Workflows can currently be viewed and managed without signing in. This is temporary, until access control is delivered. | workflow-api |
+| BR-19 | Workflows can be viewed and managed by any signed-in caller; see BR-68 to BR-71 in `docs/spec/dashboard-access.md`. | enable-jwt-auth |
 | BR-20 | When a workflow change breaks several rules, only the first failing rule is reported, in this order: invalid details; a missing workflow; an out-of-date version; a missing or repeated environment; a name used by another workflow. A version statement that cannot be read is refused even when the workflow does not exist. | workflow-api |
 | BR-22 | A workflow that is the default workflow of any workspace cannot be removed. The refusal names each such workspace in name order, ignoring capital letters. | workspace-api; amends workflow removal |
 | BR-23 | A new installation starts with one workflow, Standard Release, whose steps are Dev, Test, Stage and Production in that order. It is the default workflow of Global and cannot be removed while Global uses it. Its name is reserved like any workflow name (BR-09). | workspace-api; supersedes BR-21 |

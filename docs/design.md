@@ -22,8 +22,10 @@
 
 ```mermaid
 flowchart LR
-    Client([API client]) -->|"manages environments, workflows, workspaces and feature flags over HTTP, unauthenticated"| Featurix["Featurix platform<br/>environment, workflow, workspace, feature flag and role management live"]
-    Client -->|"defines roles and per-environment responsibilities over HTTP, recorded only, not enforced"| Featurix
+    Client([API client]) -->|"manages environments, workflows, workspaces and feature flags over HTTP, bearer token required"| Featurix["Featurix platform<br/>environment, workflow, workspace, feature flag and role management live"]
+    Client -->|"defines roles and per-environment responsibilities over HTTP, bearer token required, recorded only, not enforced"| Featurix
+    Client -->|"obtains a token, OAuth2 client credentials"| Idp(["Identity provider<br/>real provider not yet chosen, mock in dev and test"])
+    Featurix -->|"fetches signing keys, JWKS over HTTP"| Idp
     Engineer([Engineering team]) -.->|"PLANNED: defines and promotes features"| Featurix
     Auditor([Auditor]) -.->|"PLANNED: reviews change history"| Featurix
     App([Application using feature decisions]) -.->|"PLANNED: requests feature decisions"| Featurix
@@ -31,19 +33,23 @@ flowchart LR
 
 ## 2. Containers (C2)
 
-`featurix-core` and `featurix-persistence` are libraries inside the `featurix-api` process.
+`featurix-core` and `featurix-persistence` are libraries inside the `featurix-api` process. In `docker-compose.yml` the services are `db`, `mock-oauth2-server` (host port 8081) and `featurix-api` (built from `Dockerfile`).
 
 ```mermaid
 flowchart LR
-    Client([API client]) -->|"HTTP /api/v1/environments, /api/v1/workflows, /api/v1/workspaces and /api/v1/features, port 8080"| Api
+    Client([API client]) -->|"HTTP /api/v1/environments, /api/v1/workflows, /api/v1/workspaces and /api/v1/features, port 8080, bearer token required"| Api
+    Client -->|"GET /actuator/health, no token"| Api
+    Client -->|"POST /featurix/token, host port 8081, dev and test only"| Mock
     subgraph Jvm ["featurix-api process"]
-        Api["featurix-api<br/>Spring WebFlux REST API"]
+        Api["featurix-api<br/>Spring WebFlux REST API + security filter chain"]
         Persistence["featurix-persistence<br/>R2DBC repositories + Liquibase changelog"]
         Core["featurix-core<br/>Domain models"]
         Api --> Persistence
         Api --> Core
     end
-    Client -->|"HTTP /api/v1/roles and /api/v1/responsibilities"| Api
+    Client -->|"HTTP /api/v1/roles and /api/v1/responsibilities, bearer token required, role writes need featurix-admin"| Api
+    Api -->|"JWKS over HTTP, non-blocking, cached"| Mock["mock-oauth2-server 2.1.10<br/>dev and test only"]
+    Api -.->|"production JWKS over HTTP - PLANNED"| RealIdp["Real identity provider - PLANNED"]
     Persistence -->|"R2DBC, request paths"| Db[("PostgreSQL 16")]
     Api -->|"JDBC, Liquibase at startup only"| Db
 
@@ -53,5 +59,5 @@ flowchart LR
     Starter -.->|"evaluates via - PLANNED"| Core
 
     classDef planned stroke-dasharray:5 5,stroke:#888,fill:#fafafa;
-    class Dashboard,Starter planned;
+    class Dashboard,Starter,RealIdp planned;
 ```

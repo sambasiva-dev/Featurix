@@ -6,3 +6,4 @@
 | 2026-12-28 | workspace-api | Workspaces group a team's feature toggles under a default workflow; a protected Global workspace; Standard Release is seeded; a workflow used as a workspace default cannot be removed. |
 | 2026-12-28 | feature-flag-api | Feature flags are defined in a workspace, shared with others, and given a typed setting and an on/off status; a workspace in use by a flag cannot be removed. |
 | 2026-12-29 | role-api | Roles with per-environment responsibilities, six provided roles and a protected Admin; removing an environment removes its responsibilities. |
+| 2026-12-29 | enable-jwt-auth | Callers must prove who they are; only administrators change roles; health check stays open. Screens, role assignment, per-environment enforcement still planned. |

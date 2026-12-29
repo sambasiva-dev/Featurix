@@ -30,6 +30,15 @@ flowchart TD
         RSvc["RoleService<br/>TransactionalOperator, lock order, retry, Admin rules"]
         RMapper["RoleMapper<br/>MapStruct"]
         RModels["RoleRequest, RoleResponse, GrantResponse, GrantEnvironmentResponse, ResponsibilityResponse"]
+        SecChain["SecurityConfiguration<br/>SecurityWebFilterChain, io.featurix.security"]
+        SecDec["ReactiveJwtDecoder<br/>Nimbus RS256, JWKS or discovery"]
+        SecVal["Validators<br/>timestamp 60 s, issuer, AudienceValidator, TenantValidator"]
+        SecConv["RolesAuthorityConverter<br/>roles claim to authorities, exact match"]
+        SecProps["SecurityProperties<br/>featurix.security.*, validated"]
+        SecEntry["ProblemAuthenticationEntryPoint<br/>401"]
+        SecDenied["ProblemAccessDeniedHandler<br/>403"]
+        SecWriter["ProblemResponseWriter, FailureReasonMapper, FailureReason<br/>closed reason list for logs"]
+        Health["Actuator health<br/>no details"]
     end
     subgraph PersistenceModule ["featurix-persistence"]
         Repo["EnvironmentRepository<br/>incl. lockAllByIdIn, lockAll"]
@@ -162,6 +171,24 @@ flowchart TD
     RFk --> FkShared
     Json -->|"strict JSON codecs"| RCtrl
     Advice -->|"maps role exceptions"| RErrs
+    SecChain -->|"authorised requests"| Ctrl
+    SecChain --> WCtrl
+    SecChain --> WSpCtrl
+    SecChain --> FCtrl
+    SecChain --> RCtrl
+    SecChain --> RespCtrl
+    SecChain -->|"GET health, open"| Health
+    SecChain --> SecDec
+    SecDec --> SecVal
+    SecChain --> SecConv
+    SecChain -->|"no or bad token"| SecEntry
+    SecChain -->|"missing featurix-admin"| SecDenied
+    SecEntry --> SecWriter
+    SecDenied --> SecWriter
+    SecWriter -->|"unauthorized, forbidden"| Fields
+    SecProps --> SecDec
+    SecProps --> SecVal
+    SecProps --> SecConv
 
     classDef planned stroke-dasharray:5 5,stroke:#888,fill:#fafafa;
     class Engine planned;

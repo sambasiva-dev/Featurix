@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Six seeded roles: Admin, Developer, Tester, Team-Lead, Manager, and Business-Owner, each with the four view responsibilities on every environment plus their own grants. The Admin role cannot be renamed or deleted and cannot lose grants.
 - PostgreSQL migration `005-create-roles` adding the `roles` and `role_grants` tables, seeded roles and grants, and an Admin guard on the `roles` table.
 - Role definitions are not enforced yet: the role endpoints and all other endpoints remain unauthenticated.
+- JWT authentication on the API: every `/api/v1` route needs a bearer token whose signature, issuer, expiry (60 seconds leeway), audience and tenant id are valid. Callers can be the UI or other systems (client-credentials tokens work the same way). Failures return `401` (missing or invalid token) or `403` (valid token without the required role) as RFC 7807 problem responses.
+- Role writes (`POST`, `PUT` and `DELETE` under `/api/v1/roles`, including grants) require the `featurix-admin` role in the token's `roles` claim; every other call needs only a valid token.
+- `GET /actuator/health` returns `{"status":"UP"}` without a token; no other actuator endpoint is exposed.
+- Security settings `featurix.security.*` (issuer, audience, tenant id, optional JWKS URI, claim names). The API refuses to start without an issuer, audience and tenant id, and there is no setting that turns authentication off.
+- `docker compose up --build` now also starts the API and a mock OAuth2 server (`mock-oauth2-server`) for local development, integration tests and end-to-end tests, with a new `Dockerfile`.
 
 ### Changed
 
@@ -40,4 +45,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OpenAPI 3.0 specification: documents the feature flag endpoints and the `409` on workspace removal.
 - Environment removal now also removes the role grants that refer to the environment. Removal is still refused with `409 Conflict` while a workflow includes the environment.
 - OpenAPI 3.0 specification: documents the role, responsibility, and grant endpoints, and corrects the oversize-body response to `413`.
+- **Breaking:** requests to `/api/v1` without a valid bearer token now return `401`; this replaces the earlier unauthenticated access to the environment, workflow, workspace, feature flag and role endpoints. Stored roles and grants are still not consulted: access depends only on the token.
+- OpenAPI 3.0 specification: adds the bearer security scheme, `401` and `403` responses and the health endpoint.
 
