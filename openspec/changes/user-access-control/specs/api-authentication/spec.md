@@ -1,0 +1,368 @@
+# Spec Delta
+
+## RENAMED Requirements
+
+- FROM: `### Requirement: Any valid token may call any route except role writes`
+- TO: `### Requirement: Any valid token may read; writes need a stored grant`
+
+- FROM: `### Requirement: Role writes require the featurix-admin role`
+- TO: `### Requirement: Administration writes require an administrator`
+
+## MODIFIED Requirements
+
+### Requirement: Any valid token may read; writes need a stored grant
+A valid token, with or without any role, SHALL be allowed every GET under `/api/v1/**` except `/api/v1/users/**`, including the feature flags of any workspace, whether issued to a user or through the client-credentials flow. Reading users needs what "Reading users needs an administrator or Manage-Workspace" states. Writes to workspaces SHALL need only a valid token in this change. Writes to feature flags, environments, workflows, users, assignments, roles, and role grants SHALL need what the requirements that govern those writes state, else 403.
+
+#### Scenario: Token without roles reads and writes other resources
+- **WHEN** a client with a valid token that has no `roles` claim and matches no user sends `POST /api/v1/environments` with a valid body and then `GET /api/v1/features`
+- **THEN** the responses are 403 and 200, and no environment is created
+
+#### Scenario: Token without roles deletes an unused environment
+- **WHEN** a client with a valid token that has no `roles` claim and matches no user deletes an unused environment
+- **THEN** the response is 403 and the environment still exists
+
+#### Scenario: Workspace writes still need only a valid token
+- **WHEN** a client with a valid token that has no `roles` claim and matches no user sends `POST /api/v1/workspaces` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Token without roles reads everything
+- **WHEN** a client with a valid token that has no `roles` claim and matches no user sends `GET /api/v1/features`, `GET /api/v1/roles`, `GET /api/v1/workflows`, `GET /api/v1/workspaces`, and `GET /api/v1/environments`
+- **THEN** every response is 200, whereas `GET /api/v1/users` is 403
+
+#### Scenario: Any valid token reads the feature flags of any workspace
+- **WHEN** a client with a valid token that matches no user sends `GET /api/v1/features/{featureId}` for a feature flag owned by a workspace other than `Global`
+- **THEN** the response is 200 with that feature flag
+
+#### Scenario: Unregistered token cannot write a feature flag
+- **WHEN** a client with a valid token that matches no user sends `POST /api/v1/features` with a valid body
+- **THEN** the response is 403 and no feature flag is stored
+
+#### Scenario: Stored roles do not affect access
+- **WHEN** the caller's token does not carry the bootstrap role value and matches no user, even though a stored role named `Admin` exists, and the caller sends `POST /api/v1/roles`
+- **THEN** the response is 403
+
+### Requirement: Administration writes require an administrator
+POST, PUT, and DELETE under `/api/v1/roles/**` (including grants) and `/api/v1/users/**` (including assignments) SHALL require an administrator: a token carrying the bootstrap role value in the configured roles claim (default `roles`), or one matching a registered user assigned the stored role `Admin`, which is organization-wide whatever its environment. GET on roles and responsibilities SHALL need only a valid token. Any other valid token SHALL get 403 on a write.
+
+#### Scenario: Admin creates a role
+- **WHEN** a client with a valid token whose `roles` claim contains `featurix-admin` (the default bootstrap role value) sends `POST /api/v1/roles` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Stored administrator creates a role
+- **WHEN** a client whose valid token matches a user assigned `Admin` on `Dev` sends `POST /api/v1/roles` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Non-admin role write is forbidden
+- **WHEN** a client with a valid token whose `roles` claim is `["reader"]` and that matches no user sends `POST /api/v1/roles` with a valid body
+- **THEN** the response is 403 and no role is stored
+
+#### Scenario: Registered user without Admin cannot write roles
+- **WHEN** a client whose valid token matches a user assigned only `Developer` on `Dev` sends `POST /api/v1/roles` with a valid body
+- **THEN** the response is 403 and no role is stored
+
+#### Scenario: Non-admin grant change is forbidden
+- **WHEN** a client with a valid token that is not an administrator sends `PUT` or `DELETE` on `/api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}`
+- **THEN** the response is 403 and the grants are unchanged
+
+#### Scenario: Non-admin role update and delete are forbidden
+- **WHEN** a client with a valid token that is not an administrator sends `PUT` and `DELETE` on `/api/v1/roles/{roleId}`
+- **THEN** both responses are 403 and the role is unchanged
+
+#### Scenario: Non-admin reads roles and responsibilities
+- **WHEN** a client with a valid token that is not an administrator sends `GET /api/v1/roles` and `GET /api/v1/responsibilities`
+- **THEN** both responses are 200
+
+#### Scenario: Token role named Admin is not enough
+- **WHEN** a client with a valid token whose `roles` claim is `["Admin"]` and that matches no user sends `POST /api/v1/roles` with a valid body
+- **THEN** the response is 403
+
+#### Scenario: Role name must match exactly
+- **WHEN** a client with a valid token whose `roles` claim is `["ROLE_featurix-admin"]` or `["Featurix-Admin"]` and that matches no user sends `POST /api/v1/roles`
+- **THEN** the response is 403
+
+### Requirement: Client-credentials tokens are treated like user tokens
+A token obtained through the client-credentials flow SHALL be validated by the same rules as a token issued to a UI user. Such a token SHALL be allowed every read that any valid token may make, whether or not it matches a user. Such a token carrying the bootstrap role value in the roles claim SHALL be treated as the bootstrap administrator. Such a token SHALL be able to write only when its identity claim matches a registered user whose assignments allow it.
+
+#### Scenario: Client-credentials token with app role writes roles
+- **WHEN** a client sends a valid client-credentials token whose `roles` claim contains `featurix-admin` (the bootstrap role value) to `POST /api/v1/roles` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Client-credentials token without app role is limited
+- **WHEN** a client sends a valid client-credentials token with no `roles` claim that matches no user to `GET /api/v1/features`, to `GET /api/v1/roles`, and to `POST /api/v1/roles`
+- **THEN** the responses are 200, 200, and 403
+
+#### Scenario: Client-credentials token without a user cannot read users
+- **WHEN** a client sends a valid client-credentials token that matches no user to `GET /api/v1/users`
+- **THEN** the response is 403 `application/problem+json`
+
+#### Scenario: Client-credentials token matched to a user writes within its assignments
+- **WHEN** the identity claim is `oid`, a user with identity `svc-1` is assigned `Developer` on `Dev`, and a client sends a valid client-credentials token whose `oid` is `svc-1` to `POST /api/v1/features` with a valid body for environment `Dev`
+- **THEN** the response is 201
+
+### Requirement: Authorization failures return 403 problem details
+A valid token that is not allowed to make a write SHALL get 403 with `Content-Type: application/problem+json`, `status` `403`, `title`, `detail`, and `instance` equal to the request path, with no stack trace or exception class name.
+
+#### Scenario: 403 response shape
+- **WHEN** a client with a valid token that is not an administrator sends `DELETE /api/v1/roles/{roleId}`
+- **THEN** the response is 403 with `Content-Type: application/problem+json`, `status` `403`, `instance` equal to `/api/v1/roles/{roleId}`, and no `stackTrace` or `trace` property
+
+#### Scenario: 403 carries no bearer challenge
+- **WHEN** a client with a valid token that is not an administrator sends `POST /api/v1/roles`
+- **THEN** the response is 403 and has no `WWW-Authenticate` header
+
+#### Scenario: 403 on a feature flag write has the same shape
+- **WHEN** a client whose valid token matches a user with no assignments sends `POST /api/v1/features` with a valid body
+- **THEN** the response is 403 with `Content-Type: application/problem+json`, `status` `403`, `instance` `/api/v1/features`, and no `stackTrace` or `trace` property
+
+### Requirement: Checks run in a fixed order
+The system SHALL check the token (401) first, then the write rule (403), and only then validate the request or look up the resource. An unauthenticated or forbidden request SHALL NOT reveal whether a resource exists or whether its body is valid.
+
+#### Scenario: Missing token beats validation and not-found
+- **WHEN** a client without a token sends `POST /api/v1/roles` with an invalid body, and `GET /api/v1/environments/{unknownId}` for an unknown UUID
+- **THEN** both responses are 401, not 400 or 404
+
+#### Scenario: Missing admin role beats validation and not-found
+- **WHEN** a client with a valid token that is not an administrator sends `POST /api/v1/roles` with an invalid body, and `DELETE /api/v1/roles/{unknownId}` for an unknown UUID
+- **THEN** both responses are 403, not 400 or 404
+
+#### Scenario: Forbidden feature flag write beats validation
+- **WHEN** a client whose valid token matches no user sends `POST /api/v1/features` with an invalid body
+- **THEN** the response is 403, not 400
+
+#### Scenario: Forbidden environment or workflow write beats validation and not-found
+- **WHEN** a client whose valid token matches no user sends `POST /api/v1/environments` with an invalid body, `DELETE /api/v1/environments/{unknownId}`, and `PUT /api/v1/workflows/{unknownId}`
+- **THEN** every response is 403, not 400 or 404
+
+#### Scenario: Forbidden user read beats not-found
+- **WHEN** a client whose valid token matches a user assigned only `Tester` on `Test` sends `GET /api/v1/users/{unknownId}`
+- **THEN** the response is 403, not 404, whereas an administrator gets 404
+
+#### Scenario: Admin reaches validation and not-found
+- **WHEN** a client with a valid token carrying the bootstrap role value sends `POST /api/v1/roles` with an invalid body, and `DELETE /api/v1/roles/{unknownId}` for an unknown UUID
+- **THEN** the responses are 400 and 404
+
+### Requirement: Claim names are configurable
+The names of the tenant claim (default `tid`), the audience claim (default `aud`), the roles claim (default `roles`), and the identity claim SHALL be set through configuration, not code, and a configured name replaces the default. The bootstrap role value (default `featurix-admin`) SHALL be set through configuration, not code.
+
+#### Scenario: Custom roles claim name is honored
+- **WHEN** the roles claim name is configured as `groups` and a client sends a valid token whose `groups` claim contains `featurix-admin` to `POST /api/v1/roles` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Default roles claim is ignored when another is configured
+- **WHEN** the roles claim name is configured as `groups` and a client sends a valid token whose `roles` claim contains `featurix-admin`, has no `groups` claim, and matches no user, to `POST /api/v1/roles`
+- **THEN** the response is 403
+
+#### Scenario: Custom bootstrap role value is honored
+- **WHEN** the bootstrap role value is configured as `platform-owner` and a client sends a valid token whose `roles` claim contains `platform-owner` to `POST /api/v1/roles` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Default bootstrap role value is ignored when another is configured
+- **WHEN** the bootstrap role value is configured as `platform-owner` and a client sends a valid token whose `roles` claim contains `featurix-admin` and that matches no user to `POST /api/v1/roles`
+- **THEN** the response is 403
+
+#### Scenario: Custom identity claim name is honored
+- **WHEN** the identity claim is configured as `preferred_username`, a user with identity `dev@example.com` is assigned `Developer` on `Dev`, and a client sends a valid token whose `preferred_username` is `dev@example.com` to `POST /api/v1/features` with a valid body for environment `Dev`
+- **THEN** the response is 201
+
+#### Scenario: A different identity claim name is honored
+- **WHEN** the identity claim is configured as `sub`, a user with identity `u-500` is assigned `Developer` on `Dev`, and a client sends a valid token whose `sub` is `u-500` to `POST /api/v1/features` with a valid body for environment `Dev`
+- **THEN** the response is 201
+
+### Requirement: Authentication failures are logged without the token
+The system SHALL log each 401 and 403 with the failure reason, such as `expired`, `audience mismatch`, `tenant mismatch`, `issuer mismatch`, `invalid signature`, `missing token`, `not an administrator`, `user not registered`, or `missing grant`. The system SHALL NOT write the token, in whole or in part, to any log.
+
+#### Scenario: Expiry failure is logged with its reason
+- **WHEN** a client sends a token expired by 120 seconds
+- **THEN** a log entry at warning level or higher contains the reason `expired`
+
+#### Scenario: Token never appears in logs
+- **WHEN** a client sends `Authorization: Bearer abc.def.ghi` and the request fails with 401
+- **THEN** no log entry contains `abc.def.ghi`
+
+#### Scenario: Forbidden role write is logged with its reason
+- **WHEN** a client with a valid token that is not an administrator sends `POST /api/v1/roles`
+- **THEN** a log entry contains the reason `not an administrator` and no token text
+
+#### Scenario: Forbidden feature flag write is logged with its reason
+- **WHEN** a client whose valid token matches no user sends `POST /api/v1/features`
+- **THEN** a log entry contains the reason `user not registered` and no token text
+
+#### Scenario: Missing grant is logged with its reason
+- **WHEN** a client whose valid token matches a user assigned only `Tester` on `Test` sends `POST /api/v1/features` with a valid body
+- **THEN** a log entry contains the reason `missing grant` and no token text
+
+## ADDED Requirements
+
+### Requirement: Feature flag writes need a stored grant
+A feature flag write SHALL be allowed to an administrator, or to a registered user assigned a role that holds the responsibility on the flag's environment: `Manage-Flag` to create, `Edit-Flag` to update (`Manage-Flag` implies it). On create the environment is the request's `environmentId`; on update it is the flag's stored environment. Any other caller SHALL get 403, before validation or lookup, even when the flag or environment does not exist.
+
+#### Scenario: Edit-Flag allows update on its environment
+- **WHEN** a client whose valid token matches a user assigned `Tester` on `Test` sends a valid `PUT /api/v1/features/{featureId}` for a feature flag in `Test`
+- **THEN** the response is 200
+
+#### Scenario: Edit-Flag does not allow create
+- **WHEN** a client whose valid token matches a user assigned `Tester` on `Test` sends `POST /api/v1/features` with a valid body for environment `Test`
+- **THEN** the response is 403 and no feature flag is stored
+
+#### Scenario: Manage-Flag allows create and update on its environment
+- **WHEN** a client whose valid token matches a user assigned `Developer` on `Dev` sends `POST /api/v1/features` with a valid body for environment `Dev` and then a valid `PUT` on the created feature flag
+- **THEN** the responses are 201 and 200
+
+#### Scenario: A grant on another environment does not count for update
+- **WHEN** a client whose valid token matches a user assigned `Developer` on `Dev` sends a valid `PUT /api/v1/features/{featureId}` for a feature flag in `Test`
+- **THEN** the response is 403 and the feature flag is unchanged
+
+#### Scenario: A grant on another environment does not count for create
+- **WHEN** a client whose valid token matches a user assigned `Developer` on `Dev` sends `POST /api/v1/features` with a valid body for environment `Test`
+- **THEN** the response is 403 and no feature flag is stored
+
+#### Scenario: Views alone do not allow writes
+- **WHEN** a client whose valid token matches a user assigned `Developer` on `Test` sends `POST /api/v1/features` with a valid body for environment `Test`
+- **THEN** the response is 403 and no feature flag is stored
+
+#### Scenario: Existence is not revealed to a non-administrator
+- **WHEN** a client whose valid token matches a user assigned `Developer` on `Dev` sends `PUT /api/v1/features/{unknownId}` and `POST /api/v1/features` with an `environmentId` of no environment
+- **THEN** both responses are 403, whereas an administrator gets 404 and 400 respectively
+
+#### Scenario: A missing or malformed environment is 403 for a non-administrator
+- **WHEN** a client whose valid token matches a user assigned `Developer` on `Dev` sends `POST /api/v1/features` with a body that has no `environmentId`, and another with `environmentId` `not-a-uuid`
+- **THEN** both responses are 403, whereas an administrator gets 400 with an `errors` entry for `environmentId`
+
+#### Scenario: Registered user without assignments is view-only
+- **WHEN** a client whose valid token matches a registered user with no assignments sends `GET /api/v1/features` and `POST /api/v1/features` with a valid body
+- **THEN** the responses are 200 and 403
+
+#### Scenario: Revoking an assignment stops writes
+- **WHEN** a user assigned `Developer` on `Dev` has that assignment removed and the user's client then sends `POST /api/v1/features` with a valid body for environment `Dev`
+- **THEN** the response is 403 and no feature flag is stored
+
+### Requirement: Environment writes need an administrator
+POST, PUT, and DELETE under `/api/v1/environments/**` SHALL be allowed only to an administrator as defined by "Administration writes require an administrator", else 403. GET SHALL need only a valid token.
+
+#### Scenario: Administrator creates an environment
+- **WHEN** a client whose valid token matches a user assigned `Admin` on `Dev` sends `POST /api/v1/environments` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Bootstrap token deletes an unused environment
+- **WHEN** a client with a valid token carrying the bootstrap role value deletes an unused environment
+- **THEN** the response is 204
+
+#### Scenario: Manage-Flag does not allow environment writes
+- **WHEN** a client whose valid token matches a user assigned `Developer` on `Dev` sends `PUT /api/v1/environments/{environmentId}` with a valid body
+- **THEN** the response is 403 and the environment is unchanged
+
+#### Scenario: Registered user without assignments cannot write environments
+- **WHEN** a client whose valid token matches a user with no assignments sends `GET /api/v1/environments` and `POST /api/v1/environments` with a valid body
+- **THEN** the responses are 200 and 403
+
+### Requirement: Reading users needs an administrator or Manage-Workspace
+`GET` under `/api/v1/users/**` (the list, one user, a user's assignments) SHALL be allowed only to an administrator, or to a registered user whose effective grants include `Manage-Workspace` on at least one environment, else 403. Role names SHALL NOT decide this: holding the grant does.
+
+#### Scenario: Bootstrap token lists users
+- **WHEN** a client with a valid token carrying the bootstrap role value sends `GET /api/v1/users`
+- **THEN** the response is 200
+
+#### Scenario: Stored administrator reads one user
+- **WHEN** a client whose valid token matches a user assigned `Admin` on `Dev` sends `GET /api/v1/users/{userId}`
+- **THEN** the response is 200
+
+#### Scenario: Manage-Workspace allows reading users
+- **WHEN** a client whose valid token matches a user assigned `Manager` on `Dev` sends `GET /api/v1/users`, `GET /api/v1/users/{userId}`, and `GET /api/v1/users/{userId}/assignments`
+- **THEN** every response is 200
+
+#### Scenario: A renamed role holding Manage-Workspace still reads
+- **WHEN** `Manager` is renamed `Workspace-Lead` and a client whose valid token matches a user assigned it on `Dev` sends `GET /api/v1/users`
+- **THEN** the response is 200
+
+#### Scenario: Other roles cannot read users
+- **WHEN** a client whose valid token matches a user assigned only `Tester` on `Test` sends `GET /api/v1/users`
+- **THEN** the response is 403 `application/problem+json`
+
+#### Scenario: Unregistered and unassigned tokens cannot read users
+- **WHEN** a client with a valid token that matches no user, and another matching a user with no assignments, send `GET /api/v1/users`
+- **THEN** both responses are 403
+
+#### Scenario: Reading users without a token is rejected
+- **WHEN** a client sends `GET /api/v1/users` without an `Authorization` header
+- **THEN** the response is 401 `application/problem+json`
+
+### Requirement: Workflow writes need an administrator
+POST, PUT, and DELETE under `/api/v1/workflows/**` SHALL be allowed only to an administrator as defined by "Administration writes require an administrator", else 403. GET SHALL need only a valid token. No other grant, including `Approve-Propagation`, SHALL play a part.
+
+#### Scenario: Administrator writes a workflow
+- **WHEN** a client with a valid token carrying the bootstrap role value deletes an unused workflow
+- **THEN** the response is 204
+
+#### Scenario: Stored administrator creates a workflow
+- **WHEN** a client whose valid token matches a user assigned `Admin` on `Dev` sends `POST /api/v1/workflows` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Approve-Propagation plays no part in workflow writes
+- **WHEN** a client whose valid token matches a user assigned `Tester` on `Test`, and another assigned `Team-Lead` on `Stage`, each send `POST /api/v1/workflows` with a valid body
+- **THEN** both responses are 403 and no workflow is stored
+
+#### Scenario: A role without administrator rights cannot write workflows
+- **WHEN** a client whose valid token matches a user assigned `Developer` on `Dev` sends `POST /api/v1/workflows` with a valid body
+- **THEN** the response is 403 and no workflow is stored
+
+#### Scenario: Unregistered token cannot write workflows
+- **WHEN** a client with a valid token that matches no user sends `GET /api/v1/workflows` and `DELETE /api/v1/workflows/{workflowId}`
+- **THEN** the responses are 200 and 403 and the workflow still exists
+
+### Requirement: The bootstrap token acts as Admin always
+A valid token carrying the bootstrap role value in the configured roles claim SHALL be allowed every write the API serves, on every request, whether or not a stored administrator exists or the token matches a user. Stored assignments SHALL NOT reduce what it may do.
+
+#### Scenario: Bootstrap token writes a feature flag before any user exists
+- **WHEN** no user is registered and a client with a valid token whose `roles` claim contains `featurix-admin` sends `POST /api/v1/features` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Bootstrap token is not limited by a matching user's assignments
+- **WHEN** a client with a valid token whose `roles` claim contains `featurix-admin` and whose identity claim matches a user with no assignments sends `POST /api/v1/features` with a valid body
+- **THEN** the response is 201
+
+#### Scenario: Bootstrap token still works after a stored administrator exists
+- **WHEN** a user assigned `Admin` on `Dev` exists and a client with a valid token carrying `featurix-admin` sends `DELETE /api/v1/users/{userId}`
+- **THEN** the response is 204
+
+### Requirement: Unregistered and unassigned callers are view-only
+A valid token that is not the bootstrap token and matches no registered user, and a valid token that matches a registered user with no assignments, SHALL be allowed every read except of `/api/v1/users/**`, and SHALL get 403 on every write this capability guards and on every user read. A caller SHALL NOT be refused another read for lacking a `View-*` grant.
+
+#### Scenario: Unregistered token reads and cannot write
+- **WHEN** a client with a valid token that matches no user sends `GET /api/v1/workspaces` and `POST /api/v1/users` with a valid body
+- **THEN** the responses are 200 and 403
+
+#### Scenario: A user whose role lacks View grants still reads
+- **WHEN** a user assigned a role from which all four `View-*` grants on `Dev` were removed sends `GET /api/v1/features`
+- **THEN** the response is 200
+
+### Requirement: The identity claim must be configured
+The name of the claim that identifies a user SHALL be set through application configuration, not code. There SHALL be no default: different identity providers use different claims, and the system SHALL refuse to start if it is not set.
+
+#### Scenario: Missing identity claim setting stops startup
+- **WHEN** the API is started with no identity claim configured
+- **THEN** startup fails, the failure names the identity claim setting, and no request is served
+
+#### Scenario: No default identity claim is assumed
+- **WHEN** the API is started with every other required setting and no identity claim, and the identity provider's tokens carry both `sub` and `oid`
+- **THEN** startup fails and no claim is used as a fallback
+
+#### Scenario: Configured identity claim starts the API
+- **WHEN** the API is started with the identity claim configured as `oid` and every other required setting
+- **THEN** `GET /actuator/health` responds 200 with body `status` equal to `UP`
+
+### Requirement: Assignment changes apply to the next request
+A change to a user's assignments, to the grants of a role, or to the user registry SHALL decide the very next write the affected caller makes. The system SHALL NOT keep deciding access from a token's earlier state after the change has returned.
+
+#### Scenario: A new assignment allows the next write
+- **WHEN** an administrator assigns `Developer` on `Dev` to a user and that user's client sends `POST /api/v1/features` with a valid body for environment `Dev` immediately after the assignment response
+- **THEN** the response is 201
+
+#### Scenario: A deleted user is refused on the next write
+- **WHEN** an administrator deletes a user assigned `Developer` on `Dev` and that user's client then sends `POST /api/v1/features` with a valid body for environment `Dev`
+- **THEN** the response is 403
+
+## REMOVED Requirements
+
+### Requirement: Seeded Admin role is unrelated to the token role
+**Reason**: Stored roles are now the authorization source of truth, so the seeded `Admin` role does affect authorization: a registered user assigned `Admin` is an administrator for the whole organization. The token role name `Admin` still grants nothing by itself.
+**Migration**: Use "Administration writes require an administrator" and "The bootstrap token acts as Admin always". Assign the stored `Admin` role to users through the User API; keep the `featurix-admin` token role for the bootstrap administrator only.
