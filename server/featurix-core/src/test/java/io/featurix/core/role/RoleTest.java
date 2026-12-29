@@ -80,6 +80,19 @@ class RoleTest {
     }
 
     @Test
+    void explicitGrantsAreSortedLikeEffectiveGrants() {
+        Role role = role(
+                new RoleGrant(Responsibility.VIEW_FLAG, STAGE_ID, "Stage"),
+                new RoleGrant(Responsibility.VIEW_FLAG, DEV_ID, "Dev"),
+                new RoleGrant(Responsibility.APPROVE_PROPAGATION, TEST_ID, "Test"));
+
+        assertEquals(List.of(
+                new RoleGrant(Responsibility.APPROVE_PROPAGATION, TEST_ID, "Test"),
+                new RoleGrant(Responsibility.VIEW_FLAG, DEV_ID, "Dev"),
+                new RoleGrant(Responsibility.VIEW_FLAG, STAGE_ID, "Stage")), role.grants());
+    }
+
+    @Test
     void grantsAreCopiedAndEffectiveGrantsAreImmutable() {
         Role role = role(dev(Responsibility.MANAGE_FLAG));
 

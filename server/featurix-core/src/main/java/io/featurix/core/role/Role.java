@@ -16,7 +16,7 @@ import java.util.UUID;
  * @param id unique role identifier
  * @param name display name, unique ignoring case
  * @param description required description
- * @param grants the explicit grants, copied immutably
+ * @param grants the explicit grants, copied immutably and sorted in the order of {@link #effectiveGrants()}
  * @param createdAt creation timestamp
  * @param updatedAt last modification timestamp
  * @param version optimistic concurrency version backing the ETag
@@ -37,7 +37,8 @@ public record Role(
             .thenComparing(RoleGrant::environmentId);
 
     /**
-     * Checks the invariants and copies the grants.
+     * Checks the invariants, then copies the grants into an immutable list sorted by responsibility name ignoring
+     * case, then environment name, then environment id.
      *
      * @throws IllegalArgumentException when a value breaks a role rule
      * @throws NullPointerException when a required value is missing
@@ -55,7 +56,7 @@ public record Role(
         if (!RoleRules.isValidDescription(description)) {
             throw new IllegalArgumentException("Role description breaks the description rules");
         }
-        grants = List.copyOf(grants);
+        grants = grants.stream().sorted(GRANT_ORDER).toList();
     }
 
     /**

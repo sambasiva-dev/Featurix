@@ -56,4 +56,22 @@ public interface RoleRepository extends ReactiveCrudRepository<RoleEntity, UUID>
      */
     @Query("SELECT * FROM roles WHERE id = :id FOR NO KEY UPDATE")
     Mono<RoleEntity> lockById(UUID id);
+
+    /**
+     * Deletes the role row in one statement. The grants of the role go with it through the foreign key cascade.
+     *
+     * @param id role identifier
+     * @return number of deleted rows
+     */
+    Mono<Long> removeById(UUID id);
+
+    /**
+     * Deletes the role only when it still has the given version. Needed because {@code delete(entity)} ignores the
+     * version in Spring Data R2DBC.
+     *
+     * @param id role identifier
+     * @param version required current version
+     * @return number of deleted rows
+     */
+    Mono<Long> deleteByIdAndVersion(UUID id, long version);
 }
