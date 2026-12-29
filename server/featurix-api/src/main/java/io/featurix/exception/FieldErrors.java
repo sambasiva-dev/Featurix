@@ -5,8 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.featurix.core.role.RoleRules;
 import io.featurix.core.workflow.WorkflowSequenceIssue;
 import io.featurix.core.workflow.WorkflowRules;
+import io.featurix.role.model.RoleRequest;
 import io.featurix.workflow.model.WorkflowRequest;
 import io.featurix.workspace.model.WorkspaceRequest;
 import org.jspecify.annotations.Nullable;
@@ -23,7 +25,28 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
  */
 final class FieldErrors {
 
+    /** Which set of limits a request body is validated against; the messages quote that set's limits. */
+    private enum Rules {
+        ENVIRONMENT, WORKFLOW, ROLE
+    }
+
     private FieldErrors() {
+    }
+
+    private static Rules rulesOf(Object target) {
+        if (target instanceof RoleRequest) {
+            return Rules.ROLE;
+        }
+        return target instanceof WorkflowRequest || target instanceof WorkspaceRequest
+                ? Rules.WORKFLOW : Rules.ENVIRONMENT;
+    }
+
+    private static Rules rulesOf(Class<?> parameterType) {
+        if (RoleRequest.class.equals(parameterType)) {
+            return Rules.ROLE;
+        }
+        return WorkflowRequest.class.equals(parameterType) || WorkspaceRequest.class.equals(parameterType)
+                ? Rules.WORKFLOW : Rules.ENVIRONMENT;
     }
 
     /**
@@ -33,12 +56,11 @@ final class FieldErrors {
      * @return one error per field, the most informative one
      */
     static List<FieldError> fromBinding(BindingResult bindingResult) {
-        boolean workflow = bindingResult.getTarget() instanceof WorkflowRequest
-                || bindingResult.getTarget() instanceof WorkspaceRequest;
+        Rules rules = rulesOf(bindingResult.getTarget());
         Map<String, FieldError> byField = new LinkedHashMap<>();
         for (org.springframework.validation.FieldError springError : bindingResult.getFieldErrors()) {
             mergeError(byField, constraintError(springError.getField(), springError.getCode(),
-                    springError.getCodes(), workflow));
+                    springError.getCodes(), rules));
         }
         return List.copyOf(byField.values());
     }
@@ -53,21 +75,21 @@ final class FieldErrors {
         Map<String, FieldError> byField = new LinkedHashMap<>();
         for (ParameterValidationResult result : exception.getParameterValidationResults()) {
             MethodParameter parameter = result.getMethodParameter();
-            boolean workflow = WorkflowRequest.class.equals(parameter.getParameterType())
-                    || WorkspaceRequest.class.equals(parameter.getParameterType());
+            Rules rules = rulesOf(parameter.getParameterType());
             String field = parameterName(parameter);
             for (MessageSourceResolvable error : result.getResolvableErrors()) {
                 if (error instanceof org.springframework.validation.FieldError springError) {
                     mergeError(byField, constraintError(springError.getField(), springError.getCode(),
-                            springError.getCodes(), workflow));
+                            springError.getCodes(), rules));
                 } else {
                     mergeError(byField, constraintError(field, firstCode(error.getCodes()), error.getCodes(),
-                            workflow));
+                            rules));
                 }
             }
         }
         for (MessageSourceResolvable error : exception.getCrossParameterValidationResults()) {
-            mergeError(byField, constraintError("request", firstCode(error.getCodes()), error.getCodes(), false));
+            mergeError(byField, constraintError("request", firstCode(error.getCodes()), error.getCodes(),
+                    Rules.ENVIRONMENT));
         }
         return List.copyOf(byField.values());
     }
@@ -97,7 +119,7 @@ final class FieldErrors {
      * Maps one constraint violation to a deterministic field error.
      */
     private static FieldError constraintError(String field, @Nullable String code, @Nullable String[] codes,
-            boolean workflow) {
+            Rules rules) {
         String safeField = field == null || field.isBlank() ? "request" : field;
         boolean sequenceEntry = safeField.startsWith("environmentIds[");
         if (hasConstraint(code, codes, "NotNull", "NotBlank", "NotEmpty")) {
@@ -105,16 +127,22 @@ final class FieldErrors {
         }
         if (hasConstraint(code, codes, "Size", "Length")) {
             if ("description".equals(safeField)) {
-                String limit = workflow ? String.valueOf(WorkflowRules.DESCRIPTION_MAX_LENGTH) : "500";
+                String limit = switch (rules) {
+                    case ROLE -> String.valueOf(RoleRules.DESCRIPTION_MAX_LENGTH);
+                    case WORKFLOW -> String.valueOf(WorkflowRules.DESCRIPTION_MAX_LENGTH);
+                    case ENVIRONMENT -> "500";
+                };
                 return new FieldError(safeField, "MAX_LENGTH", "Description must be at most " + limit + " characters.");
             }
             if ("environmentIds".equals(safeField)) {
                 return new FieldError(safeField, "INVALID_LENGTH", "Provide between " + WorkflowRules.SEQUENCE_MIN
                         + " and " + WorkflowRules.SEQUENCE_MAX + " environment identifiers.");
             }
-            String limits = workflow
-                    ? WorkflowRules.NAME_MIN_LENGTH + " and " + WorkflowRules.NAME_MAX_LENGTH
-                    : "1 and 36";
+            String limits = switch (rules) {
+                case ROLE -> RoleRules.NAME_MIN_LENGTH + " and " + RoleRules.NAME_MAX_LENGTH;
+                case WORKFLOW -> WorkflowRules.NAME_MIN_LENGTH + " and " + WorkflowRules.NAME_MAX_LENGTH;
+                case ENVIRONMENT -> "1 and 36";
+            };
             return new FieldError(safeField, "INVALID_LENGTH", "Name must be between " + limits + " characters.");
         }
         if (hasConstraint(code, codes, "Pattern")) {
@@ -129,6 +157,10 @@ final class FieldErrors {
             if ("description".equals(safeField)) {
                 return new FieldError(safeField, "INVALID_FORMAT",
                         "Description must not contain the NUL character.");
+            }
+            if ("name".equals(safeField) && rules == Rules.ROLE) {
+                return new FieldError(safeField, "INVALID_FORMAT",
+                        "Name may contain only letters, digits and hyphens.");
             }
             if ("name".equals(safeField)) {
                 return new FieldError(safeField, "INVALID_FORMAT", "Name may contain only letters, digits, spaces "

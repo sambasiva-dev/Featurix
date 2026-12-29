@@ -12,7 +12,7 @@
 | `docs/spec/workspaces.md` | Team workspaces, their default workflows, and the protected Global workspace |
 | `docs/spec/feature-flags.md` | Feature flags defined inside workspaces, shared between them, and listed by workspace |
 | `docs/spec/audit-history.md` | Change and promotion history with export |
-| `docs/spec/dashboard-access.md` | Dashboard and role-based access |
+| `docs/spec/dashboard-access.md` | Dashboard, roles and their per-environment responsibilities, and role-based access |
 | `docs/spec/sdk.md` | In-application evaluation integration |
 | `docs/history/specification-change-log.md` | One row per change. Never read for current behaviour |
 | `docs/history/specification-retired.md` | Superseded items. Never read for current behaviour |
@@ -21,7 +21,7 @@ Business-rule and open-question IDs are global (BR-nn, OQ-n) and stay stable acr
 
 ## 1. Platform Overview
 
-**Status: IN PROGRESS** — environment management is delivered; other capabilities are planned unless their component file says otherwise.
+**Status: IN PROGRESS** — environment management, workflows, workspaces, feature flags and role definitions (offered to other software only, with no sign-in or access checks) are delivered; other capabilities are planned unless their component file says otherwise.
 
 Featurix is a feature-management platform that helps teams decide what each user sees. A feature can be switched on or off, targeted by role, individual user, request header, request data attribute, or time window, or released gradually to a percentage of users. Teams organise releases across environments with promotion pipelines and approval gates, keep a full audit history of changes and promotions with export, and manage everything from a dashboard with role-based access. An in-application integration lets applications obtain feature decisions directly. The roadmap items listed in the README are out of scope for v1.
 

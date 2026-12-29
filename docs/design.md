@@ -22,7 +22,8 @@
 
 ```mermaid
 flowchart LR
-    Client([API client]) -->|"manages environments, workflows, workspaces and feature flags over HTTP, unauthenticated"| Featurix["Featurix platform<br/>environment, workflow, workspace and feature flag management live"]
+    Client([API client]) -->|"manages environments, workflows, workspaces and feature flags over HTTP, unauthenticated"| Featurix["Featurix platform<br/>environment, workflow, workspace, feature flag and role management live"]
+    Client -->|"defines roles and per-environment responsibilities over HTTP, recorded only, not enforced"| Featurix
     Engineer([Engineering team]) -.->|"PLANNED: defines and promotes features"| Featurix
     Auditor([Auditor]) -.->|"PLANNED: reviews change history"| Featurix
     App([Application using feature decisions]) -.->|"PLANNED: requests feature decisions"| Featurix
@@ -42,6 +43,7 @@ flowchart LR
         Api --> Persistence
         Api --> Core
     end
+    Client -->|"HTTP /api/v1/roles and /api/v1/responsibilities"| Api
     Persistence -->|"R2DBC, request paths"| Db[("PostgreSQL 16")]
     Api -->|"JDBC, Liquibase at startup only"| Db
 

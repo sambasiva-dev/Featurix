@@ -26,8 +26,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Tag("integration")
 class FeatureFlagMigrationIT {
 
-    /** Changesets 008 and 009: the feature flag tables, rolled back newest first. */
-    private static final int FEATURE_FLAG_CHANGESETS = 2;
+    /**
+     * Changesets 008 to 014 rolled back newest first: the five role changesets (010 to 014) come after the two feature
+     * flag changesets (008 and 009), so they are rolled back first.
+     */
+    private static final int FEATURE_FLAG_CHANGESETS = 2 + 5;
 
     private static PostgreSQLContainer container;
     private FeatureFlagSql sql;

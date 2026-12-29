@@ -78,6 +78,9 @@ final class InputErrors {
         if ("workspaceId".equals(field)) {
             return new FieldError(field, "INVALID_UUID", "The workspace identifier must be a valid UUID.");
         }
+        if ("roleId".equals(field)) {
+            return new FieldError(field, "INVALID_UUID", "The role identifier must be a valid UUID.");
+        }
         if ("featureId".equals(field)) {
             return new FieldError(field, "INVALID_UUID", "The feature identifier must be a valid UUID.");
         }

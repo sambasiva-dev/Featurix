@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Feature flag names are stored in uppercase and are unique within each workspace, counting both owned and shared flags.
 - Workspace list filter on feature flags: the `workspaceName` query parameter defaults to `Global`.
 - PostgreSQL migrations `008-create-feature-flags` and `009-create-feature-flag-shares` adding the `feature_flags` table (JSONB `value`) and the `feature_flag_shares` join table.
+- Role REST API under `/api/v1/roles` to create, list, read, update, and delete roles, with unique case-insensitive names (3 to 35 letters, digits, or hyphens), a required description (up to 255 characters), `ETag`/`If-Match` concurrency, and RFC 7807 error responses.
+- Fixed list of eight responsibilities (View-Flag, Edit-Flag, Manage-Flag, View-Environment, View-Workflow, View-Workspace, Manage-Workspace, Approve-Propagation), read from `GET /api/v1/responsibilities`.
+- Per-environment grants: `PUT` and `DELETE /api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}` add or remove one responsibility on one environment, idempotently. Role responses report both the stored `grants` and the `effectiveGrants`, where Manage-Flag also covers Edit-Flag and View-Flag, and Manage-Workspace also covers View-Workspace.
+- Six seeded roles: Admin, Developer, Tester, Team-Lead, Manager, and Business-Owner, each with the four view responsibilities on every environment plus their own grants. The Admin role cannot be renamed or deleted and cannot lose grants.
+- PostgreSQL migration `005-create-roles` adding the `roles` and `role_grants` tables, seeded roles and grants, and an Admin guard on the `roles` table.
+- Role definitions are not enforced yet: the role endpoints and all other endpoints remain unauthenticated.
 
 ### Changed
 
@@ -32,4 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OpenAPI 3.0 specification: removed root `security`, `components.securitySchemes.bearerAuth` (and empty `securitySchemes`), the `info.description` JWT bearer sentence, and all `401`/`403` response entries on environment operations (`/api/v1/environments` and `/api/v1/environments/{environmentId}`), leaving paths, schemas, parameters, headers, and other statuses unchanged.
 - Workspace removal is refused with `409 Conflict` (`workspace-in-use`) while a feature flag is owned by the workspace or shared with it; the response names those flags.
 - OpenAPI 3.0 specification: documents the feature flag endpoints and the `409` on workspace removal.
+- Environment removal now also removes the role grants that refer to the environment. Removal is still refused with `409 Conflict` while a workflow includes the environment.
+- OpenAPI 3.0 specification: documents the role, responsibility, and grant endpoints, and corrects the oversize-body response to `413`.
 

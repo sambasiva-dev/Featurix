@@ -1,5 +1,6 @@
 package io.featurix.exception;
 
+import io.featurix.core.role.RoleRules;
 import io.featurix.core.workspace.WorkspaceRules;
 import java.net.URI;
 import java.util.List;
@@ -160,6 +161,39 @@ public final class ProblemFactory {
     public static ProblemDetail globalDeletion(ServerWebExchange exchange) {
         return create(exchange, HttpStatus.CONFLICT, "global-workspace-undeletable", "Global workspace undeletable",
                 "The " + WorkspaceRules.GLOBAL_NAME + " workspace cannot be deleted.", null);
+    }
+
+    /**
+     * Creates a 409 problem for an update that tries to change the name of the Admin role.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail adminNameLocked(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "role-name-locked", "Role name locked",
+                "The name of " + RoleRules.ADMIN_NAME + " cannot be changed.", null);
+    }
+
+    /**
+     * Creates a 409 problem for a delete that targets the Admin role.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail adminDeletion(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "admin-role-undeletable", "Admin role undeletable",
+                RoleRules.ADMIN_NAME + " cannot be deleted.", null);
+    }
+
+    /**
+     * Creates a 409 problem for a request to remove a grant from the Admin role.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail adminGrantRemoval(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "admin-role-grants-locked", "Admin role grants locked",
+                RoleRules.ADMIN_NAME + " cannot lose grants.", null);
     }
 
     /**

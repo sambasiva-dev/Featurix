@@ -97,8 +97,9 @@ public final class LiquibaseTestSupport {
     }
 
     /**
-     * Empties the three application tables in one statement, without re-seeding them. Used only from the change's
-     * tests onward, after the workspaces table exists.
+     * Empties the application tables (roles, workspaces, workflows, environments; role grants and workflow steps go
+     * through the foreign keys) in one statement, without re-seeding them. {@code TRUNCATE} bypasses the Admin row
+     * trigger.
      *
      * @param container running PostgreSQL container
      * @throws SQLException when the statement fails
@@ -106,7 +107,7 @@ public final class LiquibaseTestSupport {
     public static void truncateAll(PostgreSQLContainer container) throws SQLException {
         try (Connection connection = connection(container);
                 Statement statement = connection.createStatement()) {
-            statement.execute("TRUNCATE TABLE workspaces, workflows, environments CASCADE");
+            statement.execute("TRUNCATE TABLE roles, workspaces, workflows, environments CASCADE");
         }
     }
 

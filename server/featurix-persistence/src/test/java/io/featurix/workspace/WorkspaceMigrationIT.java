@@ -44,10 +44,11 @@ class WorkspaceMigrationIT {
     private static final int WORKSPACE_CHANGESETS = 4;
 
     /**
-     * Changesets applied after the workspace migration (008 and 009, the feature flag tables). Rollback runs newest
-     * first, so a rollback that targets the workspace changesets must roll these back first.
+     * Changesets applied after the workspace migration: 008 and 009 (the feature flag tables) and 010 to 014 (the
+     * role tables, seeds and guard). Rollback runs newest first, so a rollback that targets the workspace changesets
+     * must roll these back first.
      */
-    private static final int FEATURE_FLAG_CHANGESETS_AFTER_WORKSPACES = 2;
+    private static final int FEATURE_FLAG_CHANGESETS_AFTER_WORKSPACES = 7;
 
     private static PostgreSQLContainer container;
 
@@ -178,7 +179,12 @@ class WorkspaceMigrationIT {
                         "006-seed-global-workspace",
                         "007-guard-global-workspace",
                         "008-create-feature-flags",
-                        "009-create-feature-flag-shares"),
+                        "009-create-feature-flag-shares",
+                        "010-create-roles",
+                        "011-create-role-grants",
+                        "012-seed-roles",
+                        "013-seed-role-grants",
+                        "014-guard-admin-role"),
                 rows("SELECT id FROM databasechangelog ORDER BY orderexecuted"));
     }
 

@@ -29,6 +29,14 @@ Contract: `docs/api/featurix.openapi.yaml`.
 | `/api/v1/features/{featureId}` | GET | 200 with `ETag`; 400, 404 | live |
 | `/api/v1/features/{featureId}` | PUT | Optional `If-Match`; 200 with `ETag` (incremented); 400, 404, 409, 412 | live |
 | `/api/v1/features/{featureId}` | DELETE | 405; deletion is not offered (proposal.md, accepted choices) | live |
+| `/api/v1/responsibilities` | GET | 200 array of `{name, implies}`, eight entries, ordered by name ignoring case; other methods 405 | live |
+| `/api/v1/roles` | GET | 200 array ordered by name ignoring case, no paging; each role has `grants` and `effectiveGrants` | live |
+| `/api/v1/roles` | POST | 201 with `Location`, `ETag` `"1"`; 400 (incl. `grants` supplied), 409 (duplicate name ignoring case) | live |
+| `/api/v1/roles/{roleId}` | GET | 200 with `ETag`; 400, 404 | live |
+| `/api/v1/roles/{roleId}` | PUT | Optional `If-Match`; 200 with `ETag`; 400, 404, 409 (Admin name locked, duplicate, concurrent update), 412; grants untouched | live |
+| `/api/v1/roles/{roleId}` | DELETE | Optional `If-Match`; 204; 400, 404, 409 (Admin), 412; grants removed with the role | live |
+| `/api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}` | PUT | No body; optional `If-Match`; 200 with the role body; idempotent; 400 (malformed id), 404 (role, responsibility, environment), 412 | live |
+| `/api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}` | DELETE | Optional `If-Match`; 200 with the role body; idempotent; 400, 404, 409 (Admin, even when the grant is not held), 412 | live |
 
 ## Flow
 
@@ -39,7 +47,7 @@ Contract: `docs/api/featurix.openapi.yaml`.
 - `If-Match` must be one quoted decimal, otherwise 412 before any lookup.
 - Update: read, check `If-Match`, `save`. A lost race gives 412 (404 if gone) with `If-Match`; without it, the
   service re-reads and retries up to 10 times, then raises `ConcurrentEnvironmentUpdateException` (409).
-- Delete: `removeById` or `deleteByIdAndVersion`; zero rows leads to an existence check (absent 404, present 412).
+- Delete: `removeById` or `deleteByIdAndVersion`; zero rows leads to an existence check (absent 404, present 412). The `role_grants` foreign key cascades, so the same statement also removes every role grant on the environment; no service code is involved.
 - `DuplicateKeyException` becomes `DuplicateEnvironmentNameException` (409) in the service.
 - Timestamps are truncated to microseconds.
 - `WorkflowController` → `WorkflowService` (sequence, timestamps, `If-Match`, `TransactionalOperator`) → `WorkflowRepository` and `EnvironmentRepository` (`lockAllByIdIn`). `WorkflowMapper` is MapStruct, as for environments.
@@ -71,6 +79,7 @@ Contract: `docs/api/featurix.openapi.yaml`.
   workflow feature reads no workspace table.
 - A database refusal of the Global rules by a writer that is not the API is not mapped and reaches the 500 handler with
   the request id. The service decides every case the API can reach first.
+- **Roles (role-api):** `RoleController` and `ResponsibilityController` (static list, no service) in `io.featurix.role`, `RoleService` in `io.featurix.role.service`, `RoleMapper` (MapStruct) and `io.featurix.role.model` (`RoleRequest`, `RoleResponse`, `GrantResponse`, `GrantEnvironmentResponse`, `ResponsibilityResponse`). Each write is one `TransactionalOperator` transaction. Role exceptions are mapped in `ApiExceptionHandler`, with `ProblemFactory` types such as `role-name-locked`. Grant add maps a `fk_role_grants_environment` violation (`RoleGrantForeignKey`) to 404 as a backstop to the lock. Create: insert role, `lockAll` environments, insert the four default views, joined read. Update: find, `If-Match`, Admin name check (409, exact `Admin`), `save` (duplicate 409); without `If-Match` up to 10 retries then 409 `Concurrent update conflict`. Delete: find, `If-Match`, Admin refusal, one `DELETE`; grants cascade; no retry loop. Grant add and remove: lock role row, parse the responsibility (404, case-sensitive), environment lookup (add locks `FOR KEY SHARE`), `If-Match`, Admin refusal (remove only), rows-affected write, `save` the role only when a row changed, joined read. `EnvironmentService` is unchanged: the environment delete cascades grants through the database.
 - `If-Match` parsing is shared in `io.featurix.http.IfMatchHeader`; the caller supplies its exception, and `PreconditionFailedException(resource)` names the resource in the 412 text.
 
 ## Shared web plumbing (`io.featurix.exception`, `io.featurix.config`)
@@ -79,7 +88,7 @@ Contract: `docs/api/featurix.openapi.yaml`.
   `INVALID_LENGTH`, `MAX_LENGTH`, `UNKNOWN_PROPERTY`, `INVALID_FORMAT`, `INVALID_UUID`, `UNKNOWN_WORKFLOW`, and for feature flags `UNKNOWN_WORKSPACE`, `SHARED_WITH_OWNER`, `GLOBAL_NOT_SHAREABLE` and `DUPLICATE` (sharing), with `INVALID` fallback.
   Unsupported media type returns 400; other `ResponseStatusException`s keep their status.
 - `WebJsonConfiguration`: strict Jackson 3 codecs.
-- `ApiExceptionHandler` imports environment, workflow, workspace and feature flag exceptions, so a new feature adds its mappings there. Validation messages are chosen by request type (the bound target, not the binding name), because workflow limits differ from environment limits. Limits come from `WorkflowRules` for workflows and `WorkspaceRules` for workspaces. A workspace request uses the workflow message set, because the five limits are equal today; the choice follows the request type, not the constants.
+- `ApiExceptionHandler` imports environment, workflow, workspace, feature flag and role exceptions, so a new feature adds its mappings there. Validation messages are chosen by request type (the bound target, not the binding name), because workflow limits differ from environment limits. Limits come from `WorkflowRules` for workflows and `WorkspaceRules` for workspaces. A workspace request uses the workflow message set, because the five limits are equal today; the choice follows the request type, not the constants.
 - Shared helpers: `io.featurix.http.ETag` (quoted `ETag`), `io.featurix.common.Identifiers` (UUIDv7), `io.featurix.common.Timestamps.nowMicros(clock)`. Both services and both controllers use them.
 - Unhandled errors are logged with `requestId` (`exchange.getRequest().getId()`), method and path.
 
@@ -98,10 +107,14 @@ Contract: `docs/api/featurix.openapi.yaml`.
 - **Filter query in one statement (feature-flag-api, design.md, D8 Filter query):** the flags are the union of owned and shared-in ids, joined to all shares, ordered by `name COLLATE "C"`, then position. Rejected: two statements (kept as the fallback if the joined plan is poor).
 - **Authentication (feature-flag-api, proposal.md, accepted risk):** feature flag endpoints are unauthenticated. `FeatureFlagAnonymousAccessIT` (FIT-ANON-01, FIT-ANON-02) passes while that holds, and is expected to change when authentication lands.
 
+- **Role lock order and no grant-side Admin trigger (role-api, design.md, Grant-add versus environment-delete race; Admin is protected):** the lock order is in `platform.md`. Rejected: relying on the foreign key alone; `SERIALIZABLE`. The service is the only protection against losing an Admin grant.
+
 ### Known gaps
 
+- **Admin grants are protected by the service only (role-api):** the trigger guards the `roles` row, not `role_grants`, so a SQL writer can delete an Admin grant. Pinned by `RoleDatabaseRulesIT.databaseAllowsDeletingAnAdminGrant`.
+- **Role lock order is reasoned, not measured (role-api):** `RoleEnvironmentCollisionIT` asserts the allowed outcomes of the grant-versus-environment-delete and role-delete races; it does not prove deadlock freedom.
 - **Unpaged list (performance-test):** `GET /api/v1/features` has no paging. The performance-test artifact sets a PROPOSED p95 for a 200-row filtered list and has not run it. Volumes of 1,000 and 10,000 flags are not measured.
-- **256 KB body limit, location unconfirmed (S92, HTTP-42):** the spec's 256 KB limit has no setting in `server/featurix-api/src/main`. `HTTP-42` asserts only a 4xx for a body of about 300 KB.
+- **256 KB body limit (S92, HTTP-42; role-api):** `spring.codec.max-in-memory-size: 256KB` is now pinned in `application.yml`, equal to the framework default and global. An oversize body returns 413 `application/problem+json` through the existing handlers (observed 2026-12-29; `RoleErrorIT` asserts a 4xx problem). `HTTP-42` asserts only a 4xx for a body of about 300 KB.
 - **Empty `workspaceName` code (S9, SVC-39, HTTP-49):** the code is `INVALID`, pending the owner's decision. Both tests are partial until it is decided.
 - **Retry exhaustion is mechanism-only (S76, SVC-20; W9, WS-09, WS-10):** the 11-attempt and generic-409 paths use stubs. The real race is covered by RACE-06 and RACE-07.
 - **Mutation (d) not detected by FIT-UNIQ-10:** the test does not reach the visible-name query under that mutation. `PIT-VIS-03` detects it. The test is kept, not weakened.

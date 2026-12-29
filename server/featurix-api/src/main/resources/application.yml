@@ -14,6 +14,9 @@ spring:
     url: jdbc:postgresql://${FEATURIX_DB_HOST:localhost}:${FEATURIX_DB_PORT:5433}/${FEATURIX_DB_NAME:featurix}
     user: ${FEATURIX_DB_USER:featurix}
     password: ${FEATURIX_DB_PASSWORD:featurix}
+  codec:
+    # Pins the request body limit of the role API contract (256 KB); equals the framework default.
+    max-in-memory-size: 256KB
   web:
     error:
       include-stacktrace: never

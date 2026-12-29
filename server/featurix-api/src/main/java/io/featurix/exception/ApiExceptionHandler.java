@@ -15,6 +15,13 @@ import io.featurix.core.featureflag.FeatureFlagSharingException;
 import io.featurix.core.featureflag.FeatureFlagValidationException;
 import io.featurix.core.featureflag.UnknownFeatureFlagWorkspaceException;
 import io.featurix.core.featureflag.UnknownWorkspaceNameException;
+import io.featurix.core.role.AdminRoleDeletionException;
+import io.featurix.core.role.AdminRoleGrantRemovalException;
+import io.featurix.core.role.AdminRoleNameLockedException;
+import io.featurix.core.role.ConcurrentRoleUpdateException;
+import io.featurix.core.role.DuplicateRoleNameException;
+import io.featurix.core.role.RoleNotFoundException;
+import io.featurix.core.role.UnknownResponsibilityException;
 import io.featurix.core.workflow.ConcurrentWorkflowUpdateException;
 import io.featurix.core.workflow.DuplicateWorkflowNameException;
 import io.featurix.core.workflow.InvalidWorkflowSequenceException;
@@ -57,6 +64,8 @@ public class ApiExceptionHandler {
     private static final String WORKFLOW = "workflow";
     private static final String WORKSPACE = "workspace";
     private static final String FEATURE_FLAG = "feature-flag";
+    private static final String ROLE = "role";
+    private static final String RESPONSIBILITY = "responsibility";
 
     /**
      * Maps Bean Validation failures on a request body to a 400 problem with field errors.
@@ -228,6 +237,97 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> handleWorkspaceNotFound(WorkspaceNotFoundException exception,
             ServerWebExchange exchange) {
         return problemResponse(ProblemFactory.notFound(exchange, WORKSPACE));
+    }
+
+    /**
+     * Maps an unknown role to a 404 problem.
+     *
+     * @param exception role not found exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(RoleNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleRoleNotFound(RoleNotFoundException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, ROLE));
+    }
+
+    /**
+     * Maps a responsibility that is not one of the predefined names to a 404 problem.
+     *
+     * @param exception unknown responsibility exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UnknownResponsibilityException.class)
+    public ResponseEntity<ProblemDetail> handleUnknownResponsibility(UnknownResponsibilityException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, RESPONSIBILITY));
+    }
+
+    /**
+     * Maps a role name already used by another role, ignoring case, to a 409 problem.
+     *
+     * @param exception duplicate role name exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(DuplicateRoleNameException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateRoleName(DuplicateRoleNameException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.nameConflict(exchange, ROLE));
+    }
+
+    /**
+     * Maps an update that tries to change the name of the Admin role to a 409 problem.
+     *
+     * @param exception Admin name locked exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(AdminRoleNameLockedException.class)
+    public ResponseEntity<ProblemDetail> handleAdminNameLocked(AdminRoleNameLockedException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.adminNameLocked(exchange));
+    }
+
+    /**
+     * Maps a delete of the Admin role to a 409 problem.
+     *
+     * @param exception Admin deletion exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(AdminRoleDeletionException.class)
+    public ResponseEntity<ProblemDetail> handleAdminDeletion(AdminRoleDeletionException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.adminDeletion(exchange));
+    }
+
+    /**
+     * Maps a request to remove a grant from the Admin role to a 409 problem.
+     *
+     * @param exception Admin grant removal exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(AdminRoleGrantRemovalException.class)
+    public ResponseEntity<ProblemDetail> handleAdminGrantRemoval(AdminRoleGrantRemovalException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.adminGrantRemoval(exchange));
+    }
+
+    /**
+     * Maps a role update that kept losing to concurrent changes to a 409 problem the client may retry.
+     *
+     * @param exception concurrent role update exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(ConcurrentRoleUpdateException.class)
+    public ResponseEntity<ProblemDetail> handleConcurrentRoleUpdate(ConcurrentRoleUpdateException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.concurrentUpdate(exchange, ROLE));
     }
 
     /**
