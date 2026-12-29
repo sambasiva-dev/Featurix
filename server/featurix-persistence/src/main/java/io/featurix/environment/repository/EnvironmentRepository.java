@@ -50,4 +50,14 @@ public interface EnvironmentRepository extends ReactiveCrudRepository<Environmen
      */
     @Query("SELECT * FROM environments WHERE id IN (:ids) ORDER BY id FOR KEY SHARE")
     Flux<EnvironmentEntity> lockAllByIdIn(Collection<UUID> ids);
+
+    /**
+     * Locks every environment row in shared key mode until the surrounding transaction ends. A concurrent delete of
+     * an environment waits, and a delete that already committed is not returned. Rows come back in identifier order,
+     * the same lock order {@link #lockAllByIdIn} uses.
+     *
+     * @return every locked environment row
+     */
+    @Query("SELECT * FROM environments ORDER BY id FOR KEY SHARE")
+    Flux<EnvironmentEntity> lockAll();
 }

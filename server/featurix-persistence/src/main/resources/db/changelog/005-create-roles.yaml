@@ -1,0 +1,283 @@
+databaseChangeLog:
+  # File number 005 is the fifth changelog file; changeset numbers 010 to 014 are its changesets. 008 and 009 belong to
+  # 004-create-feature-flags.yaml, so numbering continues from there. The difference is intentional.
+  #
+  # Order is part of the contract: the roles table, the grants table that refers to it, the seeds in dependency order
+  # (roles before grants), and the Admin guard trigger last. Rolling back runs in reverse: 014 drops the trigger, 013
+  # deletes the seeded grants, 012 deletes the seeded roles (no trigger is left to refuse Admin), 011 drops
+  # role_grants and 010 drops roles. That removes every role and grant, including ones users created after release.
+  #
+  # The Admin identifier fb7de667-1ce0-42a8-9cf3-1f6b48bde174 appears in 012, 013 and 014 and in the core constant
+  # RoleRules.ADMIN_ID. It was generated once and is never regenerated; RoleMigrationIT checks that all four agree.
+  # The four environment identifiers are the seeded ones from changeset 002-seed-environments. They are used by id,
+  # never by name, because a seeded environment can be renamed.
+
+  - changeSet:
+      id: 010-create-roles
+      author: featurix
+      changes:
+        - createTable:
+            tableName: roles
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_roles
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(35)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: Case-insensitive name uniqueness, ASCII names compared under the C collation.
+            sql: CREATE UNIQUE INDEX ux_roles_name_lower ON roles (lower(name COLLATE "C"))
+        - sql:
+            comment: The name rules the API enforces, repeated so the database refuses a bad name from any writer.
+            sql: |-
+              ALTER TABLE roles ADD CONSTRAINT ck_roles_name
+                CHECK (char_length(name) BETWEEN 3 AND 35 AND name ~ '^[A-Za-z0-9-]+$')
+        - sql:
+            comment: A description must contain at least one non-space character.
+            sql: |-
+              ALTER TABLE roles ADD CONSTRAINT ck_roles_description
+                CHECK (description ~ '[^[:space:]]')
+      rollback:
+        - dropTable:
+            tableName: roles
+
+  - changeSet:
+      id: 011-create-role-grants
+      author: featurix
+      changes:
+        - createTable:
+            tableName: role_grants
+            columns:
+              - column:
+                  name: role_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: responsibility
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: environment_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: role_grants
+            columnNames: role_id, responsibility, environment_id
+            constraintName: pk_role_grants
+        - addForeignKeyConstraint:
+            baseTableName: role_grants
+            baseColumnNames: role_id
+            constraintName: fk_role_grants_role
+            referencedTableName: roles
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: role_grants
+            baseColumnNames: environment_id
+            constraintName: fk_role_grants_environment
+            referencedTableName: environments
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: role_grants
+            indexName: ix_role_grants_environment
+            columns:
+              - column:
+                  name: environment_id
+        - sql:
+            comment: The eight responsibility names, spelled as in the core Responsibility enum.
+            sql: |-
+              ALTER TABLE role_grants ADD CONSTRAINT ck_role_grants_responsibility
+                CHECK (responsibility IN ('Approve-Propagation', 'Edit-Flag', 'Manage-Flag', 'Manage-Workspace',
+                                          'View-Environment', 'View-Flag', 'View-Workflow', 'View-Workspace'))
+      rollback:
+        - dropTable:
+            tableName: role_grants
+
+  - changeSet:
+      id: 012-seed-roles
+      author: featurix
+      preConditions:
+        - onFail: HALT
+          onFailMessage: >-
+            Cannot seed the roles because one of the seeded environments Dev, Test, Stage or Production is missing.
+            Restore it with its fixed identifier from changeset 002-seed-environments, then run the migration again.
+            Nothing has been changed.
+          sqlCheck:
+            expectedResult: 4
+            sql: >-
+              SELECT count(*) FROM environments WHERE id IN (
+                '01a2afa5-ac00-7000-9573-f3341b7b3b4e',
+                '01a2afa5-ac00-7001-a92d-4138eb8e064e',
+                '01a2afa5-ac00-7002-b05d-01cc00614e28',
+                '01a2afa5-ac00-7003-84c3-8b15867ab5b4')
+      changes:
+        - sql:
+            comment: The six seeded roles, pinned identifiers, fixed timestamps, version 1.
+            sql: |-
+              INSERT INTO roles (id, name, description, version, created_at, updated_at) VALUES
+                ('fb7de667-1ce0-42a8-9cf3-1f6b48bde174', 'Admin',
+                 'Full access to every responsibility on every environment', 1,
+                 '2026-12-29T00:00:00Z', '2026-12-29T00:00:00Z'),
+                ('e97f4816-af7c-4b66-b1cc-b5aec7282805', 'Business-Owner',
+                 'Edits and approves in Stage and Production', 1,
+                 '2026-12-29T00:00:00Z', '2026-12-29T00:00:00Z'),
+                ('21b6521a-aba6-4347-bb26-180685ae8a16', 'Developer',
+                 'Manages feature flags in Dev', 1,
+                 '2026-12-29T00:00:00Z', '2026-12-29T00:00:00Z'),
+                ('cc1302d6-ae6f-4409-9043-a88633178fa1', 'Manager',
+                 'Manages flags and workspaces and approves everywhere', 1,
+                 '2026-12-29T00:00:00Z', '2026-12-29T00:00:00Z'),
+                ('9d0f9e9a-667e-44a9-8bc8-8c181e02e720', 'Team-Lead',
+                 'Edits and approves in Test and Stage', 1,
+                 '2026-12-29T00:00:00Z', '2026-12-29T00:00:00Z'),
+                ('13cf43dd-9b56-4743-87b6-b9a11d3a6891', 'Tester',
+                 'Edits and approves in Test', 1,
+                 '2026-12-29T00:00:00Z', '2026-12-29T00:00:00Z')
+      rollback:
+        - sql:
+            sql: |-
+              DELETE FROM roles WHERE id IN (
+                'fb7de667-1ce0-42a8-9cf3-1f6b48bde174',
+                'e97f4816-af7c-4b66-b1cc-b5aec7282805',
+                '21b6521a-aba6-4347-bb26-180685ae8a16',
+                'cc1302d6-ae6f-4409-9043-a88633178fa1',
+                '9d0f9e9a-667e-44a9-8bc8-8c181e02e720',
+                '13cf43dd-9b56-4743-87b6-b9a11d3a6891')
+
+  - changeSet:
+      id: 013-seed-role-grants
+      author: featurix
+      changes:
+        - sql:
+            comment: >-
+              The 96 default view grants: every seeded role holds the four views on every seeded environment.
+              Environments are named by pinned identifier; the label in each VALUES row only keeps the SQL readable.
+            sql: |-
+              INSERT INTO role_grants (role_id, responsibility, environment_id)
+              SELECT r.id, v.responsibility, e.id
+              FROM (VALUES
+                ('fb7de667-1ce0-42a8-9cf3-1f6b48bde174'::uuid),
+                ('e97f4816-af7c-4b66-b1cc-b5aec7282805'::uuid),
+                ('21b6521a-aba6-4347-bb26-180685ae8a16'::uuid),
+                ('cc1302d6-ae6f-4409-9043-a88633178fa1'::uuid),
+                ('9d0f9e9a-667e-44a9-8bc8-8c181e02e720'::uuid),
+                ('13cf43dd-9b56-4743-87b6-b9a11d3a6891'::uuid)) AS r(id)
+              CROSS JOIN (VALUES
+                ('View-Environment'), ('View-Flag'), ('View-Workflow'), ('View-Workspace')) AS v(responsibility)
+              CROSS JOIN (VALUES
+                ('Dev', '01a2afa5-ac00-7000-9573-f3341b7b3b4e'::uuid),
+                ('Test', '01a2afa5-ac00-7001-a92d-4138eb8e064e'::uuid),
+                ('Stage', '01a2afa5-ac00-7002-b05d-01cc00614e28'::uuid),
+                ('Production', '01a2afa5-ac00-7003-84c3-8b15867ab5b4'::uuid)) AS e(label, id)
+        - sql:
+            comment: >-
+              The 39 further grants: Admin 16 (the other four responsibilities everywhere), Developer 1, Tester 2,
+              Team-Lead 4, Manager 12, Business-Owner 4. Environments by pinned identifier, never by name.
+            sql: |-
+              WITH env(label, id) AS (VALUES
+                ('Dev', '01a2afa5-ac00-7000-9573-f3341b7b3b4e'::uuid),
+                ('Test', '01a2afa5-ac00-7001-a92d-4138eb8e064e'::uuid),
+                ('Stage', '01a2afa5-ac00-7002-b05d-01cc00614e28'::uuid),
+                ('Production', '01a2afa5-ac00-7003-84c3-8b15867ab5b4'::uuid)),
+              extra(role_id, responsibility, env_label) AS (
+                SELECT 'fb7de667-1ce0-42a8-9cf3-1f6b48bde174'::uuid, r, e.label
+                  FROM (VALUES ('Approve-Propagation'), ('Edit-Flag'), ('Manage-Flag'), ('Manage-Workspace')) AS x(r)
+                  CROSS JOIN env e
+                UNION ALL
+                SELECT '21b6521a-aba6-4347-bb26-180685ae8a16'::uuid, 'Manage-Flag', 'Dev'
+                UNION ALL
+                SELECT '13cf43dd-9b56-4743-87b6-b9a11d3a6891'::uuid, r, 'Test'
+                  FROM (VALUES ('Edit-Flag'), ('Approve-Propagation')) AS x(r)
+                UNION ALL
+                SELECT '9d0f9e9a-667e-44a9-8bc8-8c181e02e720'::uuid, r, l
+                  FROM (VALUES ('Edit-Flag'), ('Approve-Propagation')) AS x(r)
+                  CROSS JOIN (VALUES ('Test'), ('Stage')) AS y(l)
+                UNION ALL
+                SELECT 'cc1302d6-ae6f-4409-9043-a88633178fa1'::uuid, r, e.label
+                  FROM (VALUES ('Manage-Flag'), ('Manage-Workspace'), ('Approve-Propagation')) AS x(r)
+                  CROSS JOIN env e
+                UNION ALL
+                SELECT 'e97f4816-af7c-4b66-b1cc-b5aec7282805'::uuid, r, l
+                  FROM (VALUES ('Edit-Flag'), ('Approve-Propagation')) AS x(r)
+                  CROSS JOIN (VALUES ('Stage'), ('Production')) AS y(l))
+              INSERT INTO role_grants (role_id, responsibility, environment_id)
+              SELECT x.role_id, x.responsibility, env.id
+              FROM extra x
+              JOIN env ON env.label = x.env_label
+      rollback:
+        - sql:
+            sql: |-
+              DELETE FROM role_grants WHERE role_id IN (
+                'fb7de667-1ce0-42a8-9cf3-1f6b48bde174',
+                'e97f4816-af7c-4b66-b1cc-b5aec7282805',
+                '21b6521a-aba6-4347-bb26-180685ae8a16',
+                'cc1302d6-ae6f-4409-9043-a88633178fa1',
+                '9d0f9e9a-667e-44a9-8bc8-8c181e02e720',
+                '13cf43dd-9b56-4743-87b6-b9a11d3a6891')
+
+  - changeSet:
+      id: 014-guard-admin-role
+      author: featurix
+      changes:
+        - sql:
+            comment: >-
+              Refuses deleting the Admin row, changing its identifier, and changing its name away from exactly Admin,
+              from any writer. There is deliberately no trigger on role_grants: an environment delete must be able to
+              cascade away Admin's grants on that environment, so removal of Admin grants is protected by the service
+              only.
+            splitStatements: false
+            sql: |-
+              CREATE OR REPLACE FUNCTION guard_admin_role() RETURNS trigger AS $$
+              BEGIN
+                IF OLD.id = 'fb7de667-1ce0-42a8-9cf3-1f6b48bde174'::uuid
+                   AND (TG_OP = 'DELETE' OR NEW.id <> OLD.id OR NEW.name COLLATE "C" <> 'Admin') THEN
+                  RAISE EXCEPTION 'The Admin role cannot be deleted, re-identified or renamed' USING ERRCODE = '23001';
+                END IF;
+                IF TG_OP = 'DELETE' THEN
+                  RETURN OLD;
+                END IF;
+                RETURN NEW;
+              END;
+              $$ LANGUAGE plpgsql;
+        - sql:
+            sql: |-
+              CREATE TRIGGER trg_roles_guard_admin
+                BEFORE UPDATE OR DELETE ON roles
+                FOR EACH ROW EXECUTE FUNCTION guard_admin_role()
+      rollback:
+        - sql:
+            sql: DROP TRIGGER IF EXISTS trg_roles_guard_admin ON roles
+        - sql:
+            sql: DROP FUNCTION IF EXISTS guard_admin_role()

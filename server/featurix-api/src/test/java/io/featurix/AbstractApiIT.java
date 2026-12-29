@@ -74,7 +74,9 @@ abstract class AbstractApiIT {
     }
 
     /**
-     * Empties the feature flag, workspace, workflow and environment tables, without re-seeding. Feature flags are
+     * Empties the feature flag, role, workspace, workflow and environment tables, without re-seeding. Role grants go
+     * through the foreign keys of the truncation. The seeded roles, including the protected Admin row, are removed
+     * too; {@code TRUNCATE} bypasses the Admin row trigger that a row delete would hit. Feature flags are
      * deleted first, so their shares cascade; the foreign keys from flags to workspaces are NO ACTION and would
      * otherwise refuse the workspace truncation. The seeded "Standard Release" workflow and the Global workspace are
      * removed too; tests that need them use {@code SeededSystemIT}, which never truncates. {@code TRUNCATE} is used
@@ -82,7 +84,7 @@ abstract class AbstractApiIT {
      */
     protected void clearAll() {
         execute("DELETE FROM feature_flags");
-        execute("TRUNCATE TABLE workspaces, workflows, environments CASCADE");
+        execute("TRUNCATE TABLE roles, workspaces, workflows, environments CASCADE");
     }
 
     /**
