@@ -1,0 +1,13 @@
+.git
+.idea
+.vscode
+.agents
+.opencode
+.claude
+openspec
+docs
+tests
+**/target
+**/node_modules
+**/*.md
+!pom.xml

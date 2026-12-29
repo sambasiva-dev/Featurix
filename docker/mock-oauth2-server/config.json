@@ -1,0 +1,52 @@
+{
+  "interactiveLogin": false,
+  "httpServer": "NettyWrapper",
+  "tokenCallbacks": [
+    {
+      "issuerId": "featurix",
+      "tokenExpiry": 3600,
+      "requestMappings": [
+        {
+          "requestParam": "client_id",
+          "match": "featurix-admin-client",
+          "claims": {
+            "sub": "featurix-admin-client",
+            "aud": ["featurix-api"],
+            "tid": "11111111-1111-1111-1111-111111111111",
+            "roles": ["featurix-admin"]
+          }
+        },
+        {
+          "requestParam": "client_id",
+          "match": "featurix-reader-client",
+          "claims": {
+            "sub": "featurix-reader-client",
+            "aud": ["featurix-api"],
+            "tid": "11111111-1111-1111-1111-111111111111",
+            "roles": ["reader"]
+          }
+        },
+        {
+          "requestParam": "client_id",
+          "match": "featurix-wrong-audience-client",
+          "claims": {
+            "sub": "featurix-wrong-audience-client",
+            "aud": ["other-api"],
+            "tid": "11111111-1111-1111-1111-111111111111",
+            "roles": ["featurix-admin"]
+          }
+        },
+        {
+          "requestParam": "client_id",
+          "match": "featurix-wrong-tenant-client",
+          "claims": {
+            "sub": "featurix-wrong-tenant-client",
+            "aud": ["featurix-api"],
+            "tid": "22222222-2222-2222-2222-222222222222",
+            "roles": ["featurix-admin"]
+          }
+        }
+      ]
+    }
+  ]
+}

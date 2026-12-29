@@ -34,6 +34,7 @@ class FreshSeedIT {
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
         PostgresSupport.register(registry, POSTGRES);
+        MockOAuth2Support.register(registry);
     }
 
     @AfterAll
@@ -43,7 +44,10 @@ class FreshSeedIT {
 
     @BeforeEach
     void createClient(@Value("${local.server.port}") int port) {
-        client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+        client = WebTestClient.bindToServer()
+                .baseUrl("http://localhost:" + port)
+                .defaultHeader("Authorization", "Bearer " + MockOAuth2Support.tokens().admin())
+                .build();
     }
 
     @Test

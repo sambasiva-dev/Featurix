@@ -2,26 +2,52 @@ package io.featurix;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Workspace endpoints answer without credentials. Authentication is not implemented yet, so this pins the current
- * open access; it will fail, deliberately, once authentication is added.
+ * Workspace endpoints require a valid token. I-55 (read lists the seeded Global workspace) lives in
+ * {@link SeededTokenAccessIT}.
  */
-class WorkspaceAnonymousAccessIT extends AbstractWorkspaceIT {
+class WorkspaceAnonymousAccessIT extends AbstractSecurityIT {
 
-    @Test
-    void listWithoutCredentialsReturns200() {
-        Response list = listWorkspaces();
+    private static final String WORKSPACES = "/api/v1/workspaces";
 
-        assertEquals(200, list.status());
-        assertEquals("[]", list.body().toString());
+    private String workspaceBody() {
+        String workflow = createWorkflow(workflowBody("Release path", "Main route",
+                createEnvironment("Dev"), createEnvironment("Test"))).id();
+        return "{\"name\":\"Team alpha\",\"description\":\"Main team\",\"defaultWorkflowId\":\"" + workflow + "\"}";
     }
 
     @Test
-    void createWithoutCredentialsReturns201() {
-        String workflow = workflowFixture();
+    @DisplayName("I-56 workspaces: write with a valid token succeeds")
+    void writeWithValidTokenReturns201() {
+        Reply created = postAs(tokens.noRoles(), WORKSPACES, workspaceBody());
 
-        assertEquals(201, createWorkspace(workspaceBody("Team alpha", "Main team", workflow)).status());
+        assertEquals(201, created.status(), created.text());
+    }
+
+    @Test
+    @DisplayName("I-57 workspaces: read without a token is rejected")
+    void listWithoutCredentialsReturns401() {
+        assertUnauthorizedNoToken(getAs(null, WORKSPACES), WORKSPACES);
+    }
+
+    @Test
+    @DisplayName("I-58 workspaces: write without a token is rejected and stores nothing")
+    void createWithoutCredentialsReturns401AndStoresNothing() {
+        String body = workspaceBody();
+        long before = scalar("SELECT count(*) FROM workspaces");
+
+        Reply created = postAs(null, WORKSPACES, body);
+
+        assertUnauthorizedNoToken(created, WORKSPACES);
+        assertEquals(before, scalar("SELECT count(*) FROM workspaces"));
+    }
+
+    @Test
+    @DisplayName("I-59 workspaces: wrong-tenant token is rejected")
+    void wrongTenantTokenReturns401() {
+        assertUnauthorizedInvalidToken(getAs(tokens.wrongTenant(), WORKSPACES), WORKSPACES);
     }
 }

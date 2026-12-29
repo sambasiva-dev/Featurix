@@ -16,6 +16,9 @@ const FRESH_SPECS = [
   'workflows.spec.ts',
 ];
 
+// api-authentication.spec.ts is deliberately not listed: it needs no fresh database (admin journeys delete what they
+// create, the rest are rejected requests), so it runs in `default`. Identities are chosen per context in
+// support/fixtures.ts; there is no global Authorization header here, so no journey is authenticated by accident.
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.ts',

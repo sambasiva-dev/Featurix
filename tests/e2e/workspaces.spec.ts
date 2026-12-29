@@ -699,9 +699,9 @@ test('an oversized request body is a 4xx problem and stores nothing', async ({ r
   expect((await listWorkspaces(request)).filter((w) => w.name.startsWith(ledger.prefix))).toEqual([]);
 });
 
-test('the workspace API needs no credentials', async ({ request, ledger }) => {
-  // SPEC workspaces: W69, W70
-  // GIVEN one workflow, and a client that sends no Authorization header (the request fixture sends none)
+test('the workspace API serves a client that sends the admin token', async ({ request, ledger }) => {
+  // SPEC workspaces: W69, W70 (now the 401 rule of api-authentication.spec.ts)
+  // GIVEN one workflow, and a client that sends the admin token (the request fixture sends it)
   const { dev, stage } = await twoEnvironments(ledger);
   const workflow = await ledger.createWorkflow(ledger.name('Release path'), [dev.id, stage.id]);
 

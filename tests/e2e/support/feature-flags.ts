@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { test as base, expect, type APIRequestContext, type APIResponse, type TestInfo } from '@playwright/test';
+import { expect, type APIRequestContext, type APIResponse, type TestInfo } from '@playwright/test';
+import { test as base } from './fixtures';
 import {
   ENVIRONMENTS,
   WORKFLOWS,

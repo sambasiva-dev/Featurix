@@ -35,7 +35,7 @@ test.describe('fresh system', () => {
 
   test('a fresh system has Standard Release with four ordered steps and ETag "1"', async ({ request }) => {
     // GIVEN a freshly migrated deployment
-    // WHEN an anonymous client lists workflows and retrieves Standard Release
+    // WHEN a client with the admin token lists workflows and retrieves Standard Release
     const listed = await listWorkflows(request);
     const standardRelease = await findStandardRelease(request);
     const read = await request.get(`${WORKFLOWS}/${standardRelease.id}`);

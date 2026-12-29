@@ -109,8 +109,8 @@ npm run dev
 # Unit tests
 ./mvnw test
 
-# Integration tests (requires Docker for Testcontainers)
-./mvnw verify -P integration-tests
+# Unit and integration tests (integration tests need Docker for Testcontainers)
+./mvnw verify
 ```
 
 ---

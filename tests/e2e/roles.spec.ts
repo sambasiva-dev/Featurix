@@ -40,7 +40,7 @@ test.describe('fresh system', () => {
 
   test('a fresh system lists the six seeded roles in name order, each at ETag "1"', async ({ request, roles }) => {
     // GIVEN a freshly migrated deployment
-    // WHEN an anonymous client lists roles twice and retrieves each one
+    // WHEN a client with the admin token lists roles twice and retrieves each one
     const first = await request.get(ROLES);
     const listed = (await first.json()) as Role[];
     const second = (await roles.list()).map((role) => role.id);
@@ -111,7 +111,7 @@ test.describe('fresh system', () => {
 
 test('the eight responsibilities are a fixed read-only list', async ({ request }) => {
   // GIVEN the deployed API
-  // WHEN an anonymous client lists responsibilities, then tries to create one
+  // WHEN a client with the admin token lists responsibilities, then tries to create one
   const response = await request.get(RESPONSIBILITIES);
   const body = (await response.json()) as { name: string; implies: string[] }[];
   const write = await request.post(RESPONSIBILITIES, { data: { name: 'Delete-Flag' } });
@@ -604,8 +604,8 @@ test('unknown, malformed and oversized role requests are 4xx problems and store 
   expect((await roles.list()).map((role) => role.name)).toEqual(before);
 });
 
-test('the role API needs no credentials and does not restrict other APIs', async ({ request, roles, ledger }) => {
-  // GIVEN a client that sends no Authorization header (the request fixture sends none), a role that holds no
+test('stored roles do not restrict other APIs for a client that sends the admin token', async ({ request, roles, ledger }) => {
+  // GIVEN a client that sends the admin token (the request fixture sends it), a role that holds no
   // Manage-Flag anywhere, and an unused environment
   const { body: role } = await roles.create(roles.name('anonymous'));
   expect(role.effectiveGrants.some((grant) => grant.responsibility === 'Manage-Flag')).toBe(false);

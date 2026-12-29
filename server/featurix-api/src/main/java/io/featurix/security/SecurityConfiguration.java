@@ -1,0 +1,129 @@
+package io.featurix.security;
+
+import java.time.Duration;
+import java.util.List;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.server.authentication.ServerBearerTokenAuthenticationConverter;
+import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.authentication.ServerAuthenticationConverter;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
+import reactor.core.publisher.Mono;
+import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Secures the API as an OAuth2 resource server for bearer JWTs. Every rule lives in the one {@link
+ * SecurityWebFilterChain}, so a missing token or role is answered before any body is bound or any lookup runs, and
+ * the whole access policy can be reviewed in one place. There is no switch and no profile that turns it off.
+ */
+@Configuration(proxyBeanMethods = false)
+@EnableWebFluxSecurity
+public class SecurityConfiguration {
+
+    /** Authority that role writes require, taken from the {@code roles} claim value of the same text. */
+    public static final String ADMIN_AUTHORITY = "featurix-admin";
+
+    /** Allowed clock difference on {@code exp} and {@code nbf}. */
+    static final Duration CLOCK_SKEW = Duration.ofSeconds(60);
+
+    private static final String HEALTH = "/actuator/health";
+    private static final String ROLES = "/api/v1/roles/**";
+    private static final String API = "/api/v1/**";
+
+    /**
+     * Builds the filter chain. Rules are checked in order and the first match wins: health is open; role writes need
+     * {@value #ADMIN_AUTHORITY}; every other API route and every other exchange needs a valid token. CSRF, form
+     * login, HTTP Basic, sessions and the saved-request cache are off, and no CORS support is added.
+     *
+     * @param http security builder
+     * @param decoder token decoder and validator
+     * @param properties security settings
+     * @param jsonMapper application JSON mapper, used to write 401 and 403 problem bodies
+     * @return the filter chain
+     */
+    @Bean
+    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, ReactiveJwtDecoder decoder,
+            SecurityProperties properties, JsonMapper jsonMapper) {
+        ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(jsonMapper);
+        ProblemAccessDeniedHandler accessDeniedHandler = new ProblemAccessDeniedHandler(jsonMapper);
+        return http
+                .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+                .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+                .logout(ServerHttpSecurity.LogoutSpec::disable)
+                .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
+                .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
+                .authorizeExchange(exchanges -> exchanges
+                        .pathMatchers(HttpMethod.GET, HEALTH).permitAll()
+                        .pathMatchers(HttpMethod.POST, ROLES).hasAuthority(ADMIN_AUTHORITY)
+                        .pathMatchers(HttpMethod.PUT, ROLES).hasAuthority(ADMIN_AUTHORITY)
+                        .pathMatchers(HttpMethod.DELETE, ROLES).hasAuthority(ADMIN_AUTHORITY)
+                        .pathMatchers(API).authenticated()
+                        .anyExchange().authenticated())
+                .oauth2ResourceServer(resourceServer -> resourceServer
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
+                        .bearerTokenConverter(openHealthIgnoringTokens(new ServerBearerTokenAuthenticationConverter()))
+                        .jwt(jwt -> jwt
+                                .jwtDecoder(decoder)
+                                .jwtAuthenticationConverter(
+                                        RolesAuthorityConverter.authenticationConverter(properties.rolesClaim()))))
+                .exceptionHandling(handling -> handling
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
+                .build();
+    }
+
+    /**
+     * Wraps the bearer token reader so the open health route never looks at a token: a probe that sends a stale or
+     * malformed token still gets the health answer, because the route needs no authentication.
+     */
+    private static ServerAuthenticationConverter openHealthIgnoringTokens(ServerAuthenticationConverter delegate) {
+        ServerWebExchangeMatcher health = ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, HEALTH);
+        return exchange -> health.matches(exchange)
+                .flatMap(match -> match.isMatch() ? Mono.empty() : delegate.convert(exchange));
+    }
+
+    /**
+     * Builds the token decoder. Signing keys come from {@code jwk-set-uri} when set, otherwise from OIDC discovery at
+     * the issuer. Neither is fetched at start-up: both are read without blocking on the first token, then cached.
+     * The decoder checks signature, issuer, {@code exp} and {@code nbf} with a 60 second leeway, audience and tenant.
+     * Any failure that is not already a bad-token failure, such as an unreachable key server, is reported as one, so
+     * the caller gets 401 and never a server error.
+     *
+     * @param properties security settings
+     * @return the decoder
+     */
+    @Bean
+    public ReactiveJwtDecoder reactiveJwtDecoder(SecurityProperties properties) {
+        NimbusReactiveJwtDecoder.JwkSetUriReactiveJwtDecoderBuilder builder = properties.jwkSetUri() != null
+                ? NimbusReactiveJwtDecoder.withJwkSetUri(properties.jwkSetUri())
+                : NimbusReactiveJwtDecoder.withIssuerLocation(properties.issuer());
+        NimbusReactiveJwtDecoder decoder = builder.jwsAlgorithm(SignatureAlgorithm.RS256).build();
+        List<OAuth2TokenValidator<Jwt>> validators = List.of(
+                new JwtTimestampValidator(CLOCK_SKEW),
+                new JwtIssuerValidator(properties.issuer()),
+                new AudienceValidator(properties.audience(), properties.audienceClaim()),
+                new TenantValidator(properties.tenantId(), properties.tenantClaim()));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(validators));
+        return token -> decoder.decode(token)
+                .onErrorMap(failure -> !(failure instanceof BadJwtException),
+                        failure -> new BadJwtException("The token could not be verified.", failure));
+    }
+}

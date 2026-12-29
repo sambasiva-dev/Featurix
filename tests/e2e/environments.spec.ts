@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { test as base, expect, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { expect, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { test as base } from './support/fixtures'; // `request` carries the admin token
 
 const COLLECTION = '/api/v1/environments';
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
@@ -78,7 +79,7 @@ test.describe('fresh system', () => {
 
   test('fresh system exposes the four default environments', async ({ request }) => {
     // GIVEN a freshly migrated deployment
-    // WHEN an anonymous client lists environments
+    // WHEN a client with the admin token lists environments
     const response = await request.get(COLLECTION);
 
     // THEN exactly the four defaults are returned, ordered by name
@@ -117,7 +118,7 @@ test('an environment lives through create, read, list, update and delete', async
   environments,
   unique,
 }) => {
-  // GIVEN an anonymous client and an unused name
+  // GIVEN a client with the admin token and an unused name
   const name = unique('life');
 
   // WHEN it creates the environment

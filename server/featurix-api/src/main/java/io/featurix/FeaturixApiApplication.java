@@ -4,12 +4,14 @@ import java.time.Clock;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.context.annotation.Bean;
 
 /**
  * Entry point of the Featurix REST API.
  */
 @SpringBootApplication
+@ConfigurationPropertiesScan
 public class FeaturixApiApplication {
 
     /**
