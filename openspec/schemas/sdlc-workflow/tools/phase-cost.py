@@ -47,6 +47,15 @@ POST_REVIEW = ("final-code-review", "cost-report", REVIEW_FIXES)
 # Bash that changes files or verifies a change -- the shape of fixing review findings.
 FIXING_COMMAND = re.compile(r"sed -i|python3? - <<|\bcat >|\btee\b|\bdotnet (build|test)\b|\bnpx?\b|\bk6\b|\bgit (add|commit)\b")
 DATE_SUFFIX = re.compile(r"-\d{8}$")
+# OpenCode MCP tool names as they appear in Claude Code session logs, mapped to the Claude Code
+# names the rest of this script matches on. Input fields are normalised in canonical_tool().
+TOOL_ALIASES = {
+    "mcp__opencode__shell": "Bash",
+    "mcp__opencode__write": "Write",
+    "mcp__opencode__edit": "Edit",
+    "mcp__opencode__skill": "Skill",
+    "mcp__opencode__subagent": "Agent",
+}
 
 
 # ---------------------------------------------------------------- phases
@@ -126,8 +135,23 @@ def read_messages(path, subagent_log=False):
             record["usage"] = message.get("usage") or record["usage"]
             for block in message.get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    record["tool_uses"].append(block)
+                    record["tool_uses"].append(canonical_tool(block))
     return order
+
+
+def canonical_tool(block):
+    """Return the tool_use block under its Claude Code name, with the input fields the markers read.
+    OpenCode tools use `path` for file paths, `id` for skills and `agent` for subagents; the
+    Claude Code names carry `file_path`, `skill` and `subagent_type`. Both spellings are kept, so
+    the rest of the script does not care which harness wrote the log."""
+    name = block.get("name")
+    data = dict(block.get("input") or {})
+    canon = TOOL_ALIASES.get(name, name)
+    if canon in WRITE_TOOLS:
+        data.setdefault("file_path", data.get("path", ""))
+    elif canon == "Skill":
+        data.setdefault("skill", data.get("id", ""))
+    return {"name": canon, "id": block.get("id"), "input": data}
 
 
 def usage_of(record):
