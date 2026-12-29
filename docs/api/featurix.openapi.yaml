@@ -16,6 +16,10 @@ info:
     (steps Dev, Test, Stage, Production), the four environments it uses, and the protected `Global` workspace whose
     default workflow is `Standard Release`. `Global` cannot be created, deleted or renamed through the API; its
     description and default workflow may change. `Standard Release` cannot be deleted while `Global` uses it.
+
+    Roles bundle grants: a grant is one of eight fixed responsibilities held on one environment. Roles and grants are
+    recorded only; no API is restricted by them yet. Six roles are seeded (`Admin`, `Business-Owner`, `Developer`,
+    `Manager`, `Team-Lead`, `Tester`). `Admin` cannot be deleted, renamed or lose grants.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -29,6 +33,10 @@ tags:
     description: Manage workspaces, which group feature toggles under a default workflow
   - name: Features
     description: Manage feature flags, each owned by one workspace, optionally shared with others, with a typed value
+  - name: Roles
+    description: Manage roles and their grants of responsibilities on environments
+  - name: Responsibilities
+    description: The fixed, read-only list of responsibilities
 paths:
   /api/v1/environments:
     get:
@@ -158,6 +166,10 @@ paths:
       description: |
         Refused with `409 Conflict` while any workflow still includes the environment; the `detail` names those
         workflows. Remove the environment from them first. A stale `If-Match` is reported as `412` first.
+
+        When the delete succeeds, every role grant on the environment is removed in the same statement. The roles
+        themselves, their grants on other environments, and their `ETag` and `updatedAt` are not changed. A refused
+        delete (`409`, `412`) removes no grant.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
@@ -595,6 +607,218 @@ paths:
         '412':
           $ref: '#/components/responses/PreconditionFailed'
 
+  /api/v1/responsibilities:
+    get:
+      tags: [Responsibilities]
+      operationId: listResponsibilities
+      summary: List the responsibilities
+      description: |
+        The eight predefined responsibilities, ordered by name ignoring case. They are fixed: any write method
+        answers `405` and nothing changes.
+      responses:
+        '200':
+          description: The responsibilities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Responsibility'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+
+  /api/v1/roles:
+    get:
+      tags: [Roles]
+      operationId: listRoles
+      summary: List roles
+      description: All roles ordered by name ignoring case, unpaged.
+      responses:
+        '200':
+          description: The roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Role'
+    post:
+      tags: [Roles]
+      operationId: createRole
+      summary: Create a role
+      description: |
+        Creates a role holding the four `View-*` responsibilities on every existing environment. `grants` and any
+        other property are rejected with `400`. Names are unique ignoring case. The body is limited to 256 KB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequest'
+            example:
+              name: Auditor
+              description: Reads everything
+      responses:
+        '201':
+          description: Role created
+          headers:
+            Location:
+              description: URI of the created role
+              schema:
+                type: string
+                format: uri
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/RoleConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+
+  /api/v1/roles/{roleId}:
+    parameters:
+      - $ref: '#/components/parameters/RoleId'
+    get:
+      tags: [Roles]
+      operationId: getRole
+      summary: Get a role
+      responses:
+        '200':
+          description: Role found
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Roles]
+      operationId: updateRole
+      summary: Update a role
+      description: |
+        Replaces `name` and `description`; grants are untouched. Checks run in this order: valid body (`400`), role
+        exists (`404`), `If-Match` matches (`412`), `Admin` keeps its exact name (`409`), name not in use (`409`).
+        Without `If-Match`, a concurrent change is retried a bounded number of times before `409`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequest'
+      responses:
+        '200':
+          description: Role updated
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RoleConflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+    delete:
+      tags: [Roles]
+      operationId: deleteRole
+      summary: Delete a role
+      description: |
+        Deletes the role and its grants. The `Admin` role cannot be deleted (`409`). Unknown role is `404` before a
+        stale `If-Match` (`412`).
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Role deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RoleConflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+
+  /api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}:
+    parameters:
+      - $ref: '#/components/parameters/RoleId'
+      - $ref: '#/components/parameters/ResponsibilityName'
+      - $ref: '#/components/parameters/EnvironmentId'
+    put:
+      tags: [Roles]
+      operationId: addRoleGrant
+      summary: Add a grant to a role
+      description: |
+        Idempotent; no request body. The `ETag` moves only when the stored grants change, so a repeat returns `200`
+        with the unchanged `ETag`. An unknown or wrongly cased responsibility, or an unknown environment, is `404`.
+        A supplied `If-Match` is compared after those checks. Adding a grant the role already holds implicitly records
+        it explicitly.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Role with the grant present
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+    delete:
+      tags: [Roles]
+      operationId: removeRoleGrant
+      summary: Remove a grant from a role
+      description: |
+        Idempotent. Checks run in this order: path ids (`400`), role (`404`), responsibility (`404`), environment
+        (`404`), `If-Match` (`412`), then `Admin` protection (`409`, even for a grant not held). Removing a manage
+        grant keeps explicitly stored implied grants.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Role with the grant absent
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RoleConflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+
 components:
   parameters:
     EnvironmentId:
@@ -633,6 +857,23 @@ components:
         type: string
         format: uuid
         example: 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b
+    RoleId:
+      name: roleId
+      in: path
+      required: true
+      description: Unique identifier of the role
+      schema:
+        type: string
+        format: uuid
+        example: 7a8b9c0d-1e2f-4a3b-9c4d-5e6f7a8b9c0d
+    ResponsibilityName:
+      name: responsibility
+      in: path
+      required: true
+      description: Responsibility name, exact and case-sensitive (for example `Manage-Flag`)
+      schema:
+        type: string
+        enum: [Approve-Propagation, Edit-Flag, Manage-Flag, Manage-Workspace, View-Environment, View-Flag, View-Workflow, View-Workspace]
     IfMatch:
       name: If-Match
       in: header
@@ -959,6 +1200,95 @@ components:
           readOnly: true
           example: '2026-12-27T10:15:30.123456Z'
 
+    Responsibility:
+      type: object
+      required: [name, implies]
+      properties:
+        name:
+          type: string
+          example: Manage-Flag
+        implies:
+          type: array
+          description: Responsibilities this one covers directly (one step), empty when none
+          items:
+            type: string
+          example: [Edit-Flag, View-Flag]
+
+    RoleRequest:
+      type: object
+      description: Payload for creating or updating a role. Any other property is rejected with 400.
+      required: [name, description]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 35
+          pattern: '^[A-Za-z0-9-]+$'
+          description: Letters, digits and hyphens. Unique ignoring case; stored as submitted.
+          example: Auditor
+        description:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Required, not blank
+          example: Reads everything
+
+    GrantEnvironment:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Current environment name; a rename does not change the role
+          example: Dev
+
+    Grant:
+      type: object
+      required: [responsibility, environment]
+      properties:
+        responsibility:
+          type: string
+          example: Manage-Flag
+        environment:
+          $ref: '#/components/schemas/GrantEnvironment'
+
+    Role:
+      type: object
+      description: A role. The version is exposed only as the `ETag` header.
+      required: [id, name, description, grants, effectiveGrants, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          example: Developer
+        description:
+          type: string
+        grants:
+          type: array
+          description: Explicit grants, ordered by responsibility ignoring case, then environment name
+          items:
+            $ref: '#/components/schemas/Grant'
+        effectiveGrants:
+          type: array
+          description: Explicit grants plus the grants they imply on the same environment, de-duplicated
+          items:
+            $ref: '#/components/schemas/Grant'
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+
     Error:
       type: object
       description: Error response following RFC 7807 (Problem Details)
@@ -1016,14 +1346,36 @@ components:
           example: Name must be between 1 and 36 characters.
 
   responses:
+    MethodNotAllowed:
+      description: The method is not supported on this path; nothing changes
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: The request body exceeds 256 KB; nothing is stored
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RoleConflict:
+      description: |
+        The role cannot be saved or changed as requested. The title says which: `Role name conflict` (another role has
+        the name, ignoring case), `Role name locked` (the name of Admin cannot be changed), `Admin role undeletable`,
+        `Admin role grants locked` (Admin cannot lose grants), or `Concurrent update conflict` (retries exhausted;
+        retry the request).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
     BadRequest:
-      description: Request validation failed, or the request was malformed, unreadable, used an unsupported content type or exceeded 256 KB
+      description: Request validation failed, or the request was malformed, unreadable, used an unsupported content type (a body over 256 KB is `413`)
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
     NotFound:
-      description: The requested environment, workflow, workspace or feature flag does not exist
+      description: The requested environment, workflow, workspace, feature flag, role or responsibility does not exist
       content:
         application/problem+json:
           schema:

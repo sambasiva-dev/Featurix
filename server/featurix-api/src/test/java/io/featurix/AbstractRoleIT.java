@@ -1,11 +1,14 @@
 package io.featurix;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.springframework.http.MediaType;
 import reactor.core.publisher.Mono;
@@ -139,5 +142,41 @@ abstract class AbstractRoleIT extends AbstractWorkflowIT {
      */
     protected long grantRows(String roleId) {
         return scalar("SELECT count(*) FROM role_grants WHERE role_id = '" + roleId + "'");
+    }
+
+    /**
+     * Polls until the given number of sessions wait on a lock, failing after a bounded time. Lock waits are the only
+     * observable proof that a request reached the point it must be held at; nothing here sleeps.
+     *
+     * @param expected number of sessions that must be waiting
+     */
+    protected void awaitLockWaiters(int expected) {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+        while (scalar("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                + "AND pid <> pg_backend_pid()") < expected) {
+            Assertions.assertTrue(Instant.now().isBefore(deadline),
+                    "expected " + expected + " sessions waiting on a lock");
+            Thread.onSpinWait();
+        }
+    }
+
+    /**
+     * Asserts that no grant points at a missing environment: every environment shown in a role still exists under
+     * the same name, and a direct query (which the API's join could hide) finds no grant without an environment.
+     */
+    protected void assertNoDanglingGrants() {
+        for (JsonNode role : listRoles().body()) {
+            for (String array : new String[] {"grants", "effectiveGrants"}) {
+                for (JsonNode grant : role.path(array)) {
+                    String id = grant.path("environment").path("id").asString();
+                    Response environment = get(PATH + "/" + id);
+                    Assertions.assertEquals(200, environment.status(), "grant refers to missing environment " + id);
+                    Assertions.assertEquals(grant.path("environment").path("name").asString(),
+                            environment.text("name"));
+                }
+            }
+        }
+        Assertions.assertEquals(0, scalar("SELECT count(*) FROM role_grants g LEFT JOIN environments e "
+                + "ON e.id = g.environment_id WHERE e.id IS NULL"));
     }
 }
