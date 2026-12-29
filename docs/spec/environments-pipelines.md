@@ -54,6 +54,7 @@ The platform keeps the list of environments (the stages a release passes through
 3. If any workflow uses the environment, the removal is refused. The refusal names each such workflow in name order, and the environment and those workflows stay as they were.
 4. Once no workflow uses the environment, it can be removed. If a removal collides with a workflow being saved at the same moment, one of the two completes and the other is refused; a workflow never ends up naming a missing environment.
 5. Removing an environment that does not exist is reported as not found.
+6. When an environment is removed, every role responsibility held on it is removed with it; roles and their other responsibilities stay as they were (see BR-64). Planned with the role definitions, not yet built.
 
 ## Business rules
 
@@ -89,6 +90,7 @@ The platform keeps the list of environments (the stages a release passes through
 | Environment management | Define and manage environments and their stages | delivered |
 | Workflow definition | Define named, ordered paths through existing environments that a release is meant to follow; list, view, change and remove them. Moving a release along a path is planned under promotion pipelines | delivered |
 | Protected environment removal | An environment in use by a workflow cannot be removed, and the refusal names those workflows | delivered |
+| Environment removal clears role responsibilities | Removing an environment also removes the role responsibilities held on it (BR-64) | in progress — specified, not yet built |
 | Protected workflow removal | A workflow that is the default of a workspace cannot be removed, and the refusal names those workspaces | delivered |
 | Seeded Standard Release workflow | A ready-made path Dev, Test, Stage, Production on a new installation, which the Global workspace uses | delivered |
 | Promotion pipelines | Promote a feature through environments in one step | planned |

@@ -20,6 +20,8 @@ Path: `server/featurix-core`. No Spring or Reactor dependency. Compile dependenc
 | `io.featurix.core.featureflag.FeatureFlagRules`: name 3 to 64 characters and pattern, description up to 255, `MAX_SHARED_WORKSPACES` 50; the only source of these limits | live |
 | `io.featurix.core.featureflag.UnixCronExpression`: five fields, hand-written; ranges start at or before end; steps at least 1; day of week 0 to 7 | live |
 | `io.featurix.core.featureflag`: `FeatureFlagNotFoundException`, `DuplicateFeatureFlagNameException`, `ConcurrentFeatureFlagUpdateException`, `FeatureFlagSharingException` (codes `SHARED_WITH_OWNER`, `DUPLICATE`, `GLOBAL_NOT_SHAREABLE`), `FeatureFlagNameClashException`, `UnknownFeatureFlagWorkspaceException`, `FeatureFlagValidationException`; `FieldViolation` record. All exceptions extend `FeaturixDomainException` | live |
+| `io.featurix.core.role`: `Responsibility` enum (eight names in ascending order; `implies()` is direct and flat: `Manage-Flag` implies `Edit-Flag` and `View-Flag`, `Manage-Workspace` implies `View-Workspace`; `fromName` is exact and case-sensitive), `Role` and `RoleGrant` records (`Role.effectiveGrants()` expands and sorts), `RoleRules` (name 3 to 35 and ASCII pattern, description up to 255, `ADMIN_ID`, `ADMIN_NAME`, `DEFAULT_RESPONSIBILITIES`) | PLANNED (role-api, not built) |
+| `io.featurix.core.role` exceptions: `RoleNotFoundException`, `UnknownResponsibilityException`, `DuplicateRoleNameException`, `AdminRoleNameLockedException`, `AdminRoleDeletionException`, `AdminRoleGrantRemovalException`, `ConcurrentRoleUpdateException`. All extend `FeaturixDomainException` | PLANNED (role-api, not built) |
 | Evaluation engine | planned |
 
 ## Decisions

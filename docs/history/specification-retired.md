@@ -15,3 +15,6 @@ Superseded journeys, rules and feature rows. Never read for current behaviour.
 
 ## Retired by workspace-api (2026-12-28)
 - Business rule BR-21 (superseded by BR-23): "A new installation starts with no workflows."
+
+## Retired by role-api (2026-12-29)
+- Open question OQ-6 (answered): "The request mentioned giving 'an option to manage the responsibilities'. Should users also be able to define or change responsibilities themselves?" Answered by the user: the eight responsibilities stay fixed and Admin manages only a role's responsibilities per environment; now stated in BR-55.

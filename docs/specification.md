@@ -12,7 +12,7 @@
 | `docs/spec/workspaces.md` | Team workspaces, their default workflows, and the protected Global workspace |
 | `docs/spec/feature-flags.md` | Feature flags defined inside workspaces, shared between them, and listed by workspace |
 | `docs/spec/audit-history.md` | Change and promotion history with export |
-| `docs/spec/dashboard-access.md` | Dashboard and role-based access |
+| `docs/spec/dashboard-access.md` | Dashboard, roles and their per-environment responsibilities, and role-based access |
 | `docs/spec/sdk.md` | In-application evaluation integration |
 | `docs/history/specification-change-log.md` | One row per change. Never read for current behaviour |
 | `docs/history/specification-retired.md` | Superseded items. Never read for current behaviour |

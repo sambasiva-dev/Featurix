@@ -7,9 +7,11 @@ const baseURL = process.env.BASE_URL ?? 'http://localhost:8080';
 // default environments, and no feature flag yet. They run only in the `fresh` project, against a database that no
 // journey has written to. The `default` project excludes them.
 const FRESH_SPECS = [
+  'environments-grants.spec.ts',
   'environments.spec.ts',
   'feature-flags-fresh.spec.ts',
   'global-workspace.spec.ts',
+  'roles.spec.ts',
   'standard-release.spec.ts',
   'workflows.spec.ts',
 ];

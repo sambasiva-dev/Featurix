@@ -29,6 +29,14 @@ Contract: `docs/api/featurix.openapi.yaml`.
 | `/api/v1/features/{featureId}` | GET | 200 with `ETag`; 400, 404 | live |
 | `/api/v1/features/{featureId}` | PUT | Optional `If-Match`; 200 with `ETag` (incremented); 400, 404, 409, 412 | live |
 | `/api/v1/features/{featureId}` | DELETE | 405; deletion is not offered (proposal.md, accepted choices) | live |
+| `/api/v1/responsibilities` | GET | 200 array of `{name, implies}`, eight entries, ordered by name ignoring case; other methods 405 | PLANNED (role-api) |
+| `/api/v1/roles` | GET | 200 array ordered by name ignoring case, no paging; each role has `grants` and `effectiveGrants` | PLANNED (role-api) |
+| `/api/v1/roles` | POST | 201 with `Location`, `ETag` `"1"`; 400 (incl. `grants` supplied), 409 (duplicate name ignoring case) | PLANNED (role-api) |
+| `/api/v1/roles/{roleId}` | GET | 200 with `ETag`; 400, 404 | PLANNED (role-api) |
+| `/api/v1/roles/{roleId}` | PUT | Optional `If-Match`; 200 with `ETag`; 400, 404, 409 (Admin name locked, duplicate, concurrent update), 412; grants untouched | PLANNED (role-api) |
+| `/api/v1/roles/{roleId}` | DELETE | Optional `If-Match`; 204; 400, 404, 409 (Admin), 412; grants removed with the role | PLANNED (role-api) |
+| `/api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}` | PUT | No body; optional `If-Match`; 200 with the role body; idempotent; 400 (malformed id), 404 (role, responsibility, environment), 412 | PLANNED (role-api) |
+| `/api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}` | DELETE | Optional `If-Match`; 200 with the role body; idempotent; 400, 404, 409 (Admin, even when the grant is not held), 412 | PLANNED (role-api) |
 
 ## Flow
 
@@ -71,6 +79,7 @@ Contract: `docs/api/featurix.openapi.yaml`.
   workflow feature reads no workspace table.
 - A database refusal of the Global rules by a writer that is not the API is not mapped and reaches the 500 handler with
   the request id. The service decides every case the API can reach first.
+- **Roles (PLANNED, role-api, not built):** `RoleController` and `ResponsibilityController` (static list, no service) in `io.featurix.role`, `RoleService` in `io.featurix.role.service`, `RoleMapper` and `io.featurix.role.model`. Each write is one `TransactionalOperator` transaction. Create: insert role, `lockAll` environments, insert the four default views, joined read. Update: find, `If-Match`, Admin name check (409, exact `Admin`), `save` (duplicate 409); without `If-Match` up to 10 retries then 409 `Concurrent update conflict`. Delete: find, `If-Match`, Admin refusal, one `DELETE`; grants cascade; no retry loop. Grant add and remove: lock role row, parse the responsibility (404, case-sensitive), environment lookup (add locks `FOR KEY SHARE`), `If-Match`, Admin refusal (remove only), rows-affected write, `save` the role only when a row changed, joined read. `EnvironmentService` is unchanged: the environment delete cascades grants through the database.
 - `If-Match` parsing is shared in `io.featurix.http.IfMatchHeader`; the caller supplies its exception, and `PreconditionFailedException(resource)` names the resource in the 412 text.
 
 ## Shared web plumbing (`io.featurix.exception`, `io.featurix.config`)
@@ -98,8 +107,11 @@ Contract: `docs/api/featurix.openapi.yaml`.
 - **Filter query in one statement (feature-flag-api, design.md, D8 Filter query):** the flags are the union of owned and shared-in ids, joined to all shares, ordered by `name COLLATE "C"`, then position. Rejected: two statements (kept as the fallback if the joined plan is poor).
 - **Authentication (feature-flag-api, proposal.md, accepted risk):** feature flag endpoints are unauthenticated. `FeatureFlagAnonymousAccessIT` (FIT-ANON-01, FIT-ANON-02) passes while that holds, and is expected to change when authentication lands.
 
+- **Role lock order and no grant-side Admin trigger (role-api, design.md, Grant-add versus environment-delete race; Admin is protected):** the lock order is in `platform.md`. Rejected: relying on the foreign key alone; `SERIALIZABLE`. The service is the only protection against losing an Admin grant.
+
 ### Known gaps
 
+- **Role request body limit and role Admin grants (role-api, PLANNED):** the 256 KB codec limit is to be pinned in `application.yml` but its status and problem shape are unverified until a contract test runs. Admin grant-loss protection is service-only; a SQL writer can delete an Admin grant.
 - **Unpaged list (performance-test):** `GET /api/v1/features` has no paging. The performance-test artifact sets a PROPOSED p95 for a 200-row filtered list and has not run it. Volumes of 1,000 and 10,000 flags are not measured.
 - **256 KB body limit, location unconfirmed (S92, HTTP-42):** the spec's 256 KB limit has no setting in `server/featurix-api/src/main`. `HTTP-42` asserts only a 4xx for a body of about 300 KB.
 - **Empty `workspaceName` code (S9, SVC-39, HTTP-49):** the code is `INVALID`, pending the owner's decision. Both tests are partial until it is decided.
