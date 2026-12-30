@@ -80,8 +80,38 @@ class SecurityFailureLoggingTest {
         assertTrue(message.contains(exchange.getRequest().getId()), message);
         assertTrue(message.contains("POST"), message);
         assertTrue(message.contains("/api/v1/roles"), message);
-        assertTrue(message.contains("missing role featurix-admin"), message);
+        assertTrue(message.contains("not an administrator"), message);
         assertNoLeak(event);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"NOT_AN_ADMINISTRATOR,not an administrator",
+            "USER_NOT_REGISTERED,user not registered", "MISSING_GRANT,missing grant"})
+    void aStoredReasonIsTheLoggedReasonAndTheBodyIsTheSame(io.featurix.core.access.DenialReason stored,
+            String text) {
+        MockServerWebExchange exchange = exchange();
+        Denial.record(exchange, stored);
+
+        new ProblemAccessDeniedHandler(JSON).handle(exchange, new AccessDeniedException("claim=leak-me")).block();
+
+        ILoggingEvent event = onlyEvent();
+        assertTrue(event.getFormattedMessage().contains("reason=" + text), event.getFormattedMessage());
+        assertEquals(403, exchange.getResponse().getStatusCode().value());
+        assertNoLeak(event);
+    }
+
+    @Test
+    void aDenialHelperNeverYieldsAnAllow() {
+        MockServerWebExchange exchange = exchange();
+
+        org.springframework.security.authorization.AuthorizationDecision decision =
+                Denial.deny(exchange, io.featurix.core.access.DenialReason.MISSING_GRANT);
+
+        assertTrue(!decision.isGranted());
+        assertEquals(io.featurix.core.access.DenialReason.MISSING_GRANT, exchange.getAttribute(Denial.ATTRIBUTE));
+        assertTrue(!reactor.core.publisher.Mono.<org.springframework.security.authorization.AuthorizationDecision>empty()
+                .defaultIfEmpty(Denial.deny(exchange(), io.featurix.core.access.DenialReason.NOT_AN_ADMINISTRATOR))
+                .block().isGranted());
     }
 
     private ILoggingEvent onlyEvent() {

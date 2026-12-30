@@ -52,7 +52,7 @@ public final class FailureReasonMapper {
 
     private static FailureReason reasonOf(Throwable failure) {
         if (failure instanceof AccessDeniedException) {
-            return FailureReason.MISSING_ADMIN_ROLE;
+            return FailureReason.NOT_AN_ADMINISTRATOR;
         }
         if (failure instanceof AuthenticationCredentialsNotFoundException) {
             return FailureReason.MISSING_TOKEN;

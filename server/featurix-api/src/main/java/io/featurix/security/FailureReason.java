@@ -22,8 +22,12 @@ public enum FailureReason {
     TENANT_MISMATCH("tenant mismatch"),
     /** The token was rejected for another reason, such as being malformed. */
     INVALID_TOKEN("invalid token"),
-    /** The caller is authenticated but lacks the {@code featurix-admin} authority. */
-    MISSING_ADMIN_ROLE("missing role featurix-admin");
+    /** The caller is authenticated but is not an administrator, on a route only administrators may use. */
+    NOT_AN_ADMINISTRATOR("not an administrator"),
+    /** The caller is authenticated but its identity is not a registered user. */
+    USER_NOT_REGISTERED("user not registered"),
+    /** The caller is a registered user who holds no grant that allows the action. */
+    MISSING_GRANT("missing grant");
 
     private final String text;
 
