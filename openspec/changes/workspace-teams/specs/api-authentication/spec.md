@@ -80,7 +80,7 @@ A valid token, with or without any role, SHALL be allowed every GET under `/api/
 ## MODIFIED Requirements
 
 ### Requirement: Feature flag writes need a stored grant
-A feature flag write SHALL be allowed to an administrator, or to a registered user who holds the responsibility on the flag's environment: `Manage-Flag` to create, `Edit-Flag` to update (`Manage-Flag` implies it). The responsibility SHALL be held either directly, through an assignment of a role that holds it on that environment, or through the team of the workspace that owns the flag (the `workspaceId` of the request on create, the flag's stored owning workspace on update), through an assignment in that team on that environment; the two sources are combined as a union. On create the environment is the request's `environmentId`; on update it is the flag's stored environment. A grant held through the team of a workspace that does not own the flag, including a workspace the flag is only shared with, SHALL NOT count. Any other caller SHALL get 403, before validation or lookup, even when the flag, workspace, or environment does not exist. A caller who holds the responsibility directly SHALL NOT be refused for the `workspaceId` of the request: its faults are reported as 400 as before.
+A feature flag write SHALL be allowed to an administrator, or to a registered user who holds the responsibility on the flag's environment: `Manage-Flag` to create, `Edit-Flag` to update (`Manage-Flag` implies it). The responsibility SHALL be held either directly, through an assignment of a role that holds it on that environment, or through the team of the workspace that owns the flag (the `workspaceId` of the request on create, the flag's stored owning workspace on update), through an assignment in that team on that environment; the two sources are combined as a union. On create the environment is the request's `environmentId`; on update it is the flag's stored environment. A grant held through the team of a workspace that does not own the flag, including a workspace the flag is only shared with, SHALL NOT count. An update that changes the flag's `workspaceId` SHALL also need the same write right in the target workspace, as defined by "Moving a feature flag to another workspace needs a write right there" in `feature-flags`. Any other caller SHALL get 403, before validation or lookup, even when the flag, workspace, or environment does not exist. A caller who holds the responsibility directly SHALL NOT be refused for the `workspaceId` of the request: its faults are reported as 400 as before.
 
 #### Scenario: Edit-Flag allows update on its environment
 - **WHEN** a client whose valid token matches a user assigned `Tester` on `Test` sends a valid `PUT /api/v1/features/{featureId}` for a feature flag in `Test`
@@ -125,6 +125,11 @@ A feature flag write SHALL be allowed to an administrator, or to a registered us
 - **GIVEN** a valid token that matches a user assigned `Developer` on `Dev` through `Payments team` only
 - **WHEN** the client sends `POST /api/v1/features` with a valid body owned by `Payments team` for environment `Test`
 - **THEN** the response is 403 and no feature flag is stored
+
+#### Scenario: Moving a flag needs the right in the target workspace too
+- **GIVEN** a valid token that matches a user assigned `Developer` on `Dev` through `Payments team` only, and a flag owned by `Payments team` in `Dev`
+- **WHEN** the client sends a valid `PUT` for that flag with `workspaceId` the identifier of `Search team`
+- **THEN** the response is 403 and the flag is unchanged
 
 #### Scenario: A shared flag is decided by its owner's team only
 - **GIVEN** a valid token that matches a user assigned `Developer` on `Dev` through `Search team` only, and a flag owned by `Payments team` in `Dev` and shared with `Search team`

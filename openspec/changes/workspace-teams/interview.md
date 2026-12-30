@@ -159,3 +159,23 @@ Please confirm or correct this playback.
 
 ### Playback answer
 **A:** "confirm"
+
+## Round 3 decisions (design review, the design's three open questions)
+### Q8: Flag owner moves. A flag update may change `workspaceId`; should the caller also need the flag write right in the target workspace, or is the stored owner enough?
+**A:** "Close it (Recommended)"
+
+Recorded reading (the options were presented by the orchestrator): on a flag update that changes
+`workspaceId`, the caller also needs the flag write right (`Edit-Flag` or `Manage-Flag` on the
+flag's environment, direct or through the target workspace's team) in the target workspace; otherwise
+403, decided before validation and lookup.
+### Q9: Should a team-only manager (`Manage-Workspace` held only through a workspace's team) be able to read that team with GET?
+**A:** "Keep 403 (Recommended)"
+
+Recorded reading: unchanged from the specs. Reading a team needs an administrator or
+`Manage-Workspace` held directly on at least one environment; a team-only manager can write
+their own team but gets 403 on GET.
+### Q10: Order of the 404 and 409 checks when an Admin assignment is attempted through a team.
+**A:** "404 first (Recommended)"
+
+Recorded reading: existence checks (404 for an unknown workspace, user, role or environment) come
+before the 409 for assigning `Admin`; the 409 is reported only when all four parents exist.

@@ -115,11 +115,19 @@ The system SHALL remove one assignment on `DELETE /api/v1/workspaces/{workspaceI
 - **THEN** the response is 404 `application/problem+json` and the team's `assignments` are unchanged
 
 ### Requirement: Admin cannot be assigned through a team
-The system SHALL NOT assign the stored role `Admin` through a team. An add naming `Admin` SHALL return 409 `application/problem+json` whose `detail` states that Admin cannot be assigned through a team, and change nothing. A team assignment SHALL NOT make its user an administrator.
+The system SHALL NOT assign the stored role `Admin` through a team. An add naming `Admin` SHALL return 409 `application/problem+json` whose `detail` states that Admin cannot be assigned through a team, and change nothing. The existence checks come first: an add naming `Admin` with an unknown workspace, user, or environment SHALL return 404, and the 409 SHALL be reported only when the workspace, user, role, and environment all exist. A team assignment SHALL NOT make its user an administrator.
 
 #### Scenario: Assigning Admin through a team is refused
 - **WHEN** an administrator assigns `Admin` on `Dev` to a registered user through the team of `Payments team`
 - **THEN** the response is 409 `application/problem+json` and the team's `assignments` are unchanged
+
+#### Scenario: Existence is checked before the Admin refusal
+- **WHEN** an administrator assigns `Admin` through a well-formed UUID that matches no workspace, `Admin` to a well-formed UUID that matches no user, and `Admin` on a well-formed UUID that matches no environment
+- **THEN** every response is 404 `application/problem+json`, not 409, and no team changes
+
+#### Scenario: Removing Admin through a team is an idempotent no-op
+- **WHEN** an administrator removes `Admin` on `Dev` from a registered user through the team of `Payments team`, with all four existing
+- **THEN** the response is 200 and the team's `assignments` are unchanged
 
 #### Scenario: A team role never makes an administrator
 - **GIVEN** `dev-1` is assigned `Manager` on `Dev` through `Payments team` and holds no direct assignment
