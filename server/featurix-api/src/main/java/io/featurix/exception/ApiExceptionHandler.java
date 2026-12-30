@@ -22,6 +22,8 @@ import io.featurix.core.role.ConcurrentRoleUpdateException;
 import io.featurix.core.role.DuplicateRoleNameException;
 import io.featurix.core.role.RoleNotFoundException;
 import io.featurix.core.role.UnknownResponsibilityException;
+import io.featurix.core.user.DuplicateUserIdentityException;
+import io.featurix.core.user.UserNotFoundException;
 import io.featurix.core.workflow.ConcurrentWorkflowUpdateException;
 import io.featurix.core.workflow.DuplicateWorkflowNameException;
 import io.featurix.core.workflow.InvalidWorkflowSequenceException;
@@ -66,6 +68,7 @@ public class ApiExceptionHandler {
     private static final String FEATURE_FLAG = "feature-flag";
     private static final String ROLE = "role";
     private static final String RESPONSIBILITY = "responsibility";
+    private static final String USER = "user";
 
     /**
      * Maps Bean Validation failures on a request body to a 400 problem with field errors.
@@ -250,6 +253,32 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> handleRoleNotFound(RoleNotFoundException exception,
             ServerWebExchange exchange) {
         return problemResponse(ProblemFactory.notFound(exchange, ROLE));
+    }
+
+    /**
+     * Maps a user that does not exist to a 404 problem.
+     *
+     * @param exception user not found exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UserNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleUserNotFound(UserNotFoundException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, USER));
+    }
+
+    /**
+     * Maps a repeated identity to a 409 problem.
+     *
+     * @param exception duplicate identity exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(DuplicateUserIdentityException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateUserIdentity(DuplicateUserIdentityException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.identityConflict(exchange));
     }
 
     /**

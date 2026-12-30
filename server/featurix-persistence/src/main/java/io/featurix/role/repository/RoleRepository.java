@@ -58,6 +58,16 @@ public interface RoleRepository extends ReactiveCrudRepository<RoleEntity, UUID>
     Mono<RoleEntity> lockById(UUID id);
 
     /**
+     * Locks one role row in shared key mode until the surrounding transaction ends. It blocks a delete of the role and
+     * lets other shared locks and non-key updates through, so assignments of one role can be added concurrently.
+     *
+     * @param id role identifier
+     * @return the locked row, empty when the role does not exist
+     */
+    @Query("SELECT * FROM roles WHERE id = :id FOR KEY SHARE")
+    Mono<RoleEntity> lockSharedById(UUID id);
+
+    /**
      * Deletes the role row in one statement. The grants of the role go with it through the foreign key cascade.
      *
      * @param id role identifier

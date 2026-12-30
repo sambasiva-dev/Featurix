@@ -210,6 +210,17 @@ public final class ProblemFactory {
     }
 
     /**
+     * Creates a 409 problem for a user identity that is already registered. The identity is not repeated in the text.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail identityConflict(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "user-identity-conflict", "User identity conflict",
+                "A user with the same identity is already registered.", null);
+    }
+
+    /**
      * Creates a 409 problem for an update that kept losing to concurrent changes and may be retried.
      *
      * @param exchange current exchange providing the request instance path
