@@ -38,7 +38,7 @@ class RouteMatrixIT extends AbstractSecurityIT {
         boolean roleWrite() {
             if (!listed || !(template.startsWith("/api/v1/roles") || template.startsWith("/api/v1/users")
                     || template.startsWith("/api/v1/environments") || template.startsWith("/api/v1/workflows")
-                    || template.startsWith("/api/v1/features"))) {
+                    || template.startsWith("/api/v1/features") || template.startsWith("/api/v1/workspaces"))) {
                 return false;
             }
             return method == HttpMethod.POST || method == HttpMethod.PUT || method == HttpMethod.DELETE;

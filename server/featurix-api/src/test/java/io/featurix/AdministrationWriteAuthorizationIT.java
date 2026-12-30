@@ -85,11 +85,12 @@ class AdministrationWriteAuthorizationIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-07 workspace writes stay open to any valid token")
-    void workspaceWritesStayOpen() {
+    @DisplayName("UAC-AUT-07 (replaced by WST-AUT-01) workspace writes now need an administrator or Manage-Workspace")
+    void workspaceWritesNowNeedAGrant() {
         String body = workspaceBodyWithWorkflow();
 
-        Reply created = postAs(cc(), "/api/v1/workspaces", body);
+        assertForbidden(postAs(cc(), "/api/v1/workspaces", body), "/api/v1/workspaces");
+        Reply created = postAs(bootstrap(), "/api/v1/workspaces", body);
 
         assertEquals(201, created.status(), created.text());
     }

@@ -44,13 +44,17 @@ public class SecurityConfiguration {
     private static final String ROLES = "/api/v1/roles/**";
     private static final String USERS = "/api/v1/users/**";
     private static final String FLAG = "/api/v1/features/{" + FlagUpdateAccessManager.FLAG_ID_VARIABLE + "}";
+    private static final String WORKSPACES = "/api/v1/workspaces/**";
+    private static final String WORKSPACE = "/api/v1/workspaces/{" + WorkspaceEditAccessManager.WORKSPACE_ID_VARIABLE + "}";
+    private static final String TEAM = "/api/v1/workspaces/{" + WorkspaceEditAccessManager.WORKSPACE_ID_VARIABLE
+            + "}/team/**";
     private static final String ENVIRONMENTS = "/api/v1/environments/**";
     private static final String WORKFLOWS = "/api/v1/workflows/**";
     private static final String API = "/api/v1/**";
 
     /**
      * Builds the filter chain. Rules are checked in order and the first match wins: health is open; a feature flag update is decided by the flag's environment; writes on roles, users,
-     * environments and workflows need an administrator; user reads need an administrator or a workspace manager; every other API route and every other exchange needs a valid token. CSRF, form
+     * environments and workflows need an administrator; user reads and team reads need an administrator or a workspace manager; a workspace edit and every team write also accept a manager through that workspace's team; creating and deleting a workspace need an administrator or a direct workspace manager; every other API route and every other exchange needs a valid token. CSRF, form
      * login, HTTP Basic, sessions and the saved-request cache are off, and no CORS support is added.
      *
      * @param http security builder
@@ -61,13 +65,16 @@ public class SecurityConfiguration {
      * @param userRead manager that lets administrators and workspace managers read users
      * @param flagUpdate manager that decides a flag update by the flag's own environment
      * @param authorizer decides access from the token and the stored profile
+     * @param workspaceWrite manager for creating and deleting workspaces
+     * @param workspaceEdit manager for editing a workspace and writing its team
      * @return the filter chain
      */
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, ReactiveJwtDecoder decoder,
             SecurityProperties properties, JsonMapper jsonMapper,
             AdministrationAccessManager administration, UserReadAccessManager userRead,
-            FlagUpdateAccessManager flagUpdate, AccessAuthorizer authorizer) {
+            FlagUpdateAccessManager flagUpdate, AccessAuthorizer authorizer,
+            WorkspaceWriteAccessManager workspaceWrite, WorkspaceEditAccessManager workspaceEdit) {
         ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(jsonMapper);
         ProblemAccessDeniedHandler accessDeniedHandler = new ProblemAccessDeniedHandler(jsonMapper);
         return http
@@ -85,7 +92,15 @@ public class SecurityConfiguration {
                         .pathMatchers(HttpMethod.PUT, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
                         .pathMatchers(HttpMethod.PATCH, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
                         .pathMatchers(HttpMethod.DELETE, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
-                        .pathMatchers(HttpMethod.GET, USERS).access(userRead)
+                        .pathMatchers(HttpMethod.GET, USERS, TEAM).access(userRead)
+                        .pathMatchers(HttpMethod.POST, TEAM).access(workspaceEdit)
+                        .pathMatchers(HttpMethod.PUT, TEAM, WORKSPACE).access(workspaceEdit)
+                        .pathMatchers(HttpMethod.PATCH, TEAM).access(workspaceEdit)
+                        .pathMatchers(HttpMethod.DELETE, TEAM).access(workspaceEdit)
+                        .pathMatchers(HttpMethod.POST, WORKSPACES).access(workspaceWrite)
+                        .pathMatchers(HttpMethod.PUT, WORKSPACES).access(workspaceWrite)
+                        .pathMatchers(HttpMethod.PATCH, WORKSPACES).access(workspaceWrite)
+                        .pathMatchers(HttpMethod.DELETE, WORKSPACES).access(workspaceWrite)
                         .pathMatchers(HttpMethod.PUT, FLAG).access(flagUpdate)
                         .pathMatchers(API).authenticated()
                         .anyExchange().authenticated())
