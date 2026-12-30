@@ -74,6 +74,7 @@ class JwksResilienceIT {
         registry.add("featurix.security.jwk-set-uri", () -> "http://127.0.0.1:" + RELAY.getAddress().getPort() + "/jwks");
         registry.add("featurix.security.audience", () -> TestTokens.AUDIENCE);
         registry.add("featurix.security.tenant-id", () -> TestTokens.TENANT);
+        registry.add("featurix.security.identity-claim", () -> TestTokens.IDENTITY_CLAIM);
     }
 
     @BeforeEach
@@ -176,7 +177,8 @@ class JwksResilienceIT {
                         "FEATURIX_DB_PASSWORD=" + POSTGRES.getPassword(),
                         "featurix.security.issuer=" + issuer,
                         "featurix.security.audience=" + TestTokens.AUDIENCE,
-                        "featurix.security.tenant-id=" + TestTokens.TENANT)
+                        "featurix.security.tenant-id=" + TestTokens.TENANT,
+                        "featurix.security.identity-claim=" + TestTokens.IDENTITY_CLAIM)
                 .run()) {
             assertTrue(context.isRunning(), "the context must start without the identity provider");
             int port = Integer.parseInt(context.getEnvironment().getProperty("local.server.port"));

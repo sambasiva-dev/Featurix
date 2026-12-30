@@ -121,6 +121,7 @@ final class MockOAuth2Support {
         registry.add("featurix.security.issuer", MockOAuth2Support::issuer);
         registry.add("featurix.security.audience", () -> TestTokens.AUDIENCE);
         registry.add("featurix.security.tenant-id", () -> TestTokens.TENANT);
+        registry.add("featurix.security.identity-claim", () -> TestTokens.IDENTITY_CLAIM);
     }
 
     /**

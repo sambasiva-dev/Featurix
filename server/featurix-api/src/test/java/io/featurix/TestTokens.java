@@ -33,6 +33,8 @@ public final class TestTokens {
     public static final String AUDIENCE = "featurix-api";
     /** Tenant the API accepts in tests. */
     public static final String TENANT = "11111111-1111-1111-1111-111111111111";
+    /** Name of the claim the tests configure as the user identity claim. */
+    public static final String IDENTITY_CLAIM = "oid";
     /** Authority that allows role writes. */
     public static final String ADMIN_ROLE = "featurix-admin";
 
