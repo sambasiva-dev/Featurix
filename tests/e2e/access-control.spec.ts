@@ -207,7 +207,7 @@ test('a registered user with no assignments, an unregistered token and a client-
   expect(await flagNames(request)).toEqual(before);
 });
 
-test('a user holding only Developer on Dev is refused every administration write, but may still write a workspace', async ({
+test('a user holding only Developer on Dev is refused every administration write and every workspace write', async ({
   access,
   request,
   ledger,
@@ -252,13 +252,11 @@ test('a user holding only Developer on Dev is refused every administration write
   expect((await request.get(`${ENVIRONMENTS}/${environment.id}`)).status()).toBe(200);
   expect((await request.get(`${WORKFLOWS}/${workflows[0].id}`)).status()).toBe(200);
 
-  // AND a workspace write stays open: the same user creates a workspace (201) and the bootstrap token removes it
+  // AND workspace writes are refused too (workspace-teams: they now need Manage-Workspace or an administrator)
   const created = await dev.post(WORKSPACES, {
-    data: { name: `e2e-${stamp()}-open`, description: 'open write', defaultWorkflowId: workflows[0].id },
+    data: { name: `e2e-${stamp()}-open`, description: 'closed write', defaultWorkflowId: workflows[0].id },
   });
-  expect(created.status()).toBe(201);
-  const workspace = (await created.json()) as { id: string };
-  expect((await request.delete(`${WORKSPACES}/${workspace.id}`)).status()).toBe(204);
+  await expectForbidden(created, WORKSPACES);
 });
 
 test('a user holding Manager on Dev reads the user registry but cannot write to it', async ({ access, request }) => {
