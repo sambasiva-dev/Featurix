@@ -200,4 +200,30 @@ class FlagCreateGuardFilterTest {
         verifyNoInteractions(users);
         assertTrue(true);
     }
+
+    private MockServerWebExchange trackedPost(String content, java.util.List<io.netty.buffer.ByteBuf> tracked) {
+        org.springframework.core.io.buffer.NettyDataBufferFactory factory =
+                new org.springframework.core.io.buffer.NettyDataBufferFactory(
+                        io.netty.buffer.UnpooledByteBufAllocator.DEFAULT);
+        io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.copiedBuffer(content, StandardCharsets.UTF_8);
+        tracked.add(buf);
+        MockServerHttpRequest request = MockServerHttpRequest.post("/api/v1/features")
+                .contentType(MediaType.APPLICATION_JSON).body(Flux.just(factory.wrap(buf)));
+        return MockServerWebExchange.from(request);
+    }
+
+    // UAC-D-22 every buffer the filter reads is released exactly once, whether the request is allowed or refused
+    @Test
+    void theBufferIsReleasedOnceWhenAllowedAndWhenRefused() {
+        holdsManageFlagOnDev();
+        java.util.List<io.netty.buffer.ByteBuf> tracked = new java.util.ArrayList<>();
+
+        run(trackedPost(body(DEV), tracked), auth("oid", "dev-1"));
+        run(trackedPost(body(TEST), tracked), auth("oid", "dev-1"));
+        run(trackedPost("{not json", tracked), auth("oid", "dev-1"));
+
+        for (io.netty.buffer.ByteBuf buf : tracked) {
+            assertEquals(0, buf.refCnt());
+        }
+    }
 }
