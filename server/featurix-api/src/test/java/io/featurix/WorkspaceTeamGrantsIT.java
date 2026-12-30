@@ -34,4 +34,32 @@ class WorkspaceTeamGrantsIT extends TeamFixtures {
         assertForbidden(refused, ROLES);
         assertEquals(before, roleCount());
     }
+
+    private String flag(String name, String workspace, String environment) {
+        return "{\"name\":\"" + name + "\",\"description\":\"Toggle\",\"workspaceId\":" + workspace
+                + ",\"environmentId\":\"" + environment + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}}";
+    }
+
+    @Test
+    @DisplayName("WST-TEM-25, 29 and WST-FLG-14 a team Manage-Flag holder creates in its team's workspace and environment only")
+    void teamCreatesFlagsInItsWorkspaceOnly() {
+        String token = tm(p, "dev-1", "Developer", envs.get("Dev"), "Manage-Flag");
+        String features = "/api/v1/features";
+
+        assertEquals(201, postAs(token, features, flag("payments-api", "\"" + p + "\"", envs.get("Dev"))).status());
+        assertForbidden(postAs(token, features, flag("search-api", "\"" + s + "\"", envs.get("Dev"))), features);
+        assertForbidden(postAs(token, features, flag("payments-b", "\"" + p + "\"", envs.get("Test"))), features);
+        assertForbidden(postAs(token, features, flag("payments-c", "null", envs.get("Dev"))), features);
+        assertForbidden(postAs(token, features, flag("payments-d", "\"nope\"", envs.get("Dev"))), features);
+        assertEquals(1L, scalar("SELECT count(*) FROM feature_flags"));
+    }
+
+    @Test
+    @DisplayName("WST-AUT-29 a direct holder still creates whatever the workspaceId says")
+    void directHolderIgnoresTheWorkspaceField() {
+        String token = holder("dev-9", "Developer", envs.get("Dev"), "Manage-Flag");
+
+        assertEquals(201, postAs(token, "/api/v1/features",
+                flag("payments-api", "\"" + p + "\"", envs.get("Dev"))).status());
+    }
 }

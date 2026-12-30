@@ -99,15 +99,16 @@ public final class FlagCreateGuardFilter implements WebFilter {
                         : deny(exchange, buffered.decision().reason()));
     }
 
-    /** One decision per body: the caller needs {@code Manage-Flag} on the environment the body names. */
+    /** One decision per body: the caller needs {@code Manage-Flag} on the environment the body names, directly or through the named workspace's team. */
     private AccessDecision decide(AccessProfile profile, byte[] bytes) {
         DenialReason refusal = profile.registered() ? DenialReason.MISSING_GRANT : DenialReason.USER_NOT_REGISTERED;
-        UUID environment = body.parseObject(bytes)
-                .flatMap(object -> BufferedJsonBody.uuidField(object, "environmentId")).orElse(null);
+        var object = body.parseObject(bytes);
+        UUID environment = object.flatMap(node -> BufferedJsonBody.uuidField(node, "environmentId")).orElse(null);
         if (environment == null) {
             return AccessDecision.deny(refusal);
         }
-        return AccessRules.flagWrite(profile, Responsibility.MANAGE_FLAG, environment);
+        UUID workspace = object.flatMap(node -> BufferedJsonBody.uuidField(node, "workspaceId")).orElse(null);
+        return AccessRules.flagWrite(profile, Responsibility.MANAGE_FLAG, environment, workspace);
     }
 
     private Mono<Void> deny(ServerWebExchange exchange, DenialReason reason) {
