@@ -46,11 +46,11 @@ class WorkspaceWriteAuthorizationIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-WSP-06 to 08 a team-only manager edits its own workspace, not another, and cannot create or delete")
-    void teamOnlyManager() {
+    @DisplayName("a team-held Manage-Workspace changes nothing: a team manages flags only, so every workspace write is 403")
+    void teamHeldManageWorkspaceIsInert() {
         String token = tm(p, "tm-1", "Manager", envs.get("Dev"), "Manage-Workspace");
 
-        assertEquals(200, putAs(token, WORKSPACES + "/" + p, body("Payments renamed")).status());
+        assertForbidden(putAs(token, WORKSPACES + "/" + p, body("Payments renamed")), WORKSPACES + "/" + p);
         assertForbidden(putAs(token, WORKSPACES + "/" + s, body("Search renamed")), WORKSPACES + "/" + s);
         assertForbidden(postAs(token, WORKSPACES, body("Billing team")), WORKSPACES);
         assertForbidden(deleteAs(token, WORKSPACES + "/" + p), WORKSPACES + "/" + p);

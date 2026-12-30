@@ -72,34 +72,13 @@ public class AccessAuthorizer {
     }
 
     /**
-     * Decides creating or deleting a workspace: an administrator, or a direct holder of {@code Manage-Workspace}.
+     * Decides creating, editing or deleting a workspace and writing its team: an administrator, or a direct holder of {@code Manage-Workspace}.
      *
      * @param token verified token
      * @return the decision; never empty
      */
     public Mono<AccessDecision> workspaceWrite(Jwt token) {
         return decide(token, AccessRules::workspaceWrite);
-    }
-
-    /**
-     * Decides editing one workspace and every write of its team: {@link #workspaceWrite}, or {@code Manage-Workspace}
-     * through that workspace's team. A path id that is not a UUID is treated as unknown, so only direct rights count.
-     *
-     * @param token verified token
-     * @param workspaceId the workspace id from the path, as text; may be {@code null}
-     * @return the decision; never empty
-     */
-    public Mono<AccessDecision> workspaceEdit(Jwt token, String workspaceId) {
-        UUID id = null;
-        if (workspaceId != null) {
-            try {
-                id = UUID.fromString(workspaceId);
-            } catch (IllegalArgumentException malformed) {
-                id = null;
-            }
-        }
-        UUID workspace = id;
-        return decide(token, profile -> AccessRules.workspaceEdit(profile, workspace));
     }
 
     /**

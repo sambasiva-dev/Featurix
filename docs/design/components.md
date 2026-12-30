@@ -41,8 +41,7 @@ flowchart TD
         SecAuth["AccessAuthorizer<br/>bootstrap check, identity claim, loadProfile (direct plus team rows), placement, core rules"]
         SecAdmin["AdministrationAccessManager<br/>writes on roles, users, environments, workflows"]
         SecUserRead["UserReadAccessManager<br/>GET /users/** and GET team"]
-        SecWsWrite["WorkspaceWriteAccessManager<br/>POST, DELETE workspaces"]
-        SecWsEdit["WorkspaceEditAccessManager<br/>PUT workspace, team writes"]
+        SecWsWrite["WorkspaceWriteAccessManager<br/>workspace writes, team writes"]
         SecFlagUpd["FlagUpdateGuardFilter<br/>PUT /features/id, buffers only a team-only caller's body"]
         SecBuf["BufferedJsonBody<br/>shared buffering, parse, replay"]
         SecGuard["FlagCreateGuardFilter<br/>POST /features, buffers non-admin body up to 256 KB, reads environmentId and workspaceId"]
@@ -208,15 +207,13 @@ flowchart TD
     SecChain --> UCtl
     SecChain -->|"writes on roles, users, environments, workflows"| SecAdmin
     SecChain -->|"GET users, GET team"| SecUserRead
-    SecChain -->|"POST, DELETE workspaces"| SecWsWrite
-    SecChain -->|"PUT workspace, team writes"| SecWsEdit
+    SecChain -->|"workspace writes, team writes"| SecWsWrite
     SecChain -->|"PUT features by id, after AUTHORIZATION"| SecFlagUpd
     SecChain -->|"POST features, after AUTHORIZATION"| SecGuard
     SecChain -->|"allowed team routes"| TCtl
     SecAdmin --> SecAuth
     SecUserRead --> SecAuth
     SecWsWrite --> SecAuth
-    SecWsEdit --> SecAuth
     SecFlagUpd --> SecAuth
     SecGuard --> SecAuth
     SecFlagUpd --> SecBuf
@@ -226,7 +223,6 @@ flowchart TD
     SecAdmin --> SecDenial
     SecUserRead --> SecDenial
     SecWsWrite --> SecDenial
-    SecWsEdit --> SecDenial
     SecFlagUpd --> SecDenial
     SecGuard --> SecDenial
     SecDenial --> SecDenied

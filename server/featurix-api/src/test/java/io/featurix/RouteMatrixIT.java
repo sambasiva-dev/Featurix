@@ -183,7 +183,8 @@ class RouteMatrixIT extends AbstractSecurityIT {
                 if (row.roleWrite()) {
                     assertForbidden(reply, row.path());
                     forbidden++;
-                } else if (row.listed() && row.method() == HttpMethod.GET && row.template().startsWith("/api/v1/users")) {
+                } else if (row.listed() && row.method() == HttpMethod.GET
+                        && (row.template().startsWith("/api/v1/users") || row.template().endsWith("/team"))) {
                     assertForbidden(reply, row.path());
                 } else if (row.listed() || row.method() == HttpMethod.HEAD || row.method() == HttpMethod.OPTIONS) {
                     assertTrue(reply.status() != 401 && reply.status() != 403 && reply.status() < 500,

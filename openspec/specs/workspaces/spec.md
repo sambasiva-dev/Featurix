@@ -394,7 +394,7 @@ Every workspace API error SHALL be `application/problem+json` containing `title`
 - **THEN** the response is 400 `application/problem+json` with `status` `400` and no stack trace
 
 ### Requirement: Workspace API requires a valid token and writes need Manage-Workspace
-The Workspace API SHALL require a valid JWT bearer token on every request, as defined by the `api-authentication` capability. Any valid token SHALL be allowed to read workspaces; no role is required. A create or a delete SHALL be allowed only to an administrator, or to a registered user who holds `Manage-Workspace` directly on at least one environment. An update SHALL be allowed to the same callers and also to a registered user who holds `Manage-Workspace` through the team of the workspace being updated, as defined by "Workspace writes need an administrator or Manage-Workspace" in `api-authentication`. Any other caller SHALL get 403 `application/problem+json` and nothing SHALL change. The 403 SHALL precede every validation, lookup, and precondition outcome of this capability.
+The Workspace API SHALL require a valid JWT bearer token on every request, as defined by the `api-authentication` capability. Any valid token SHALL be allowed to read workspaces; no role is required. A create, an update or a delete SHALL be allowed only to an administrator, or to a registered user who holds `Manage-Workspace` directly on at least one environment; a `Manage-Workspace` held through a workspace team SHALL grant nothing, as defined by "Workspace writes need an administrator or Manage-Workspace" in `api-authentication`. Any other caller SHALL get 403 `application/problem+json` and nothing SHALL change. The 403 SHALL precede every validation, lookup, and precondition outcome of this capability.
 
 #### Scenario: Read with a valid token succeeds
 - **GIVEN** a valid token that has no roles and matches no user
@@ -421,10 +421,10 @@ The Workspace API SHALL require a valid JWT bearer token on every request, as de
 - **WHEN** the client sends `POST /api/v1/workspaces` with a valid body, `PUT` on an existing workspace, and `DELETE` on an unused workspace
 - **THEN** every response is 403, no workspace is created, and the other two workspaces are unchanged
 
-#### Scenario: A team-only manager edits only its own workspace
+#### Scenario: A team-only manager cannot write any workspace
 - **GIVEN** a valid token that matches a user assigned `Manager` on `Dev` through `Payments team` and holding no direct assignment
 - **WHEN** the client sends a valid `PUT` on `Payments team`, a valid `PUT` on `Search team`, `DELETE` on `Payments team`, and `POST /api/v1/workspaces` with a valid body
-- **THEN** the responses are 200, 403, 403, and 403
+- **THEN** every response is 403 and nothing changes
 
 #### Scenario: Forbidden beats validation and not-found
 - **GIVEN** a valid token that matches no user

@@ -135,7 +135,7 @@ The system SHALL NOT assign the stored role `Admin` through a team. An add namin
 - **THEN** the response is 403 and no role is stored
 
 ### Requirement: A team assignment grants rights on that workspace's feature flags only
-A user's rights through a team SHALL be, for every assignment the user holds through the team of workspace W, the effective grants of the assigned role (explicit grants plus the grants they imply) on the assigned environment. These rights SHALL apply only to the decisions about feature flags owned by W, and to the editing of W as defined in "Workspace writes need an administrator or Manage-Workspace". They SHALL be combined with the user's direct rights as a union. A flag owned by another workspace, including a flag that is shared with W, SHALL NOT be decided by W's team. A grant the role holds on any other environment SHALL NOT count. The user body's `assignments` and `effectiveGrants` SHALL NOT include team assignments.
+A user's rights through a team SHALL be, for every assignment the user holds through the team of workspace W, the effective grants of the assigned role (explicit grants plus the grants they imply) on the assigned environment. These rights SHALL apply only to the decisions about feature flags owned by W (`Manage-Flag` to create, `Edit-Flag` to update). A `Manage-Workspace` held through a team SHALL have no effect: it neither edits W nor writes any team, as defined in "Workspace writes need an administrator or Manage-Workspace". They SHALL be combined with the user's direct rights as a union. A flag owned by another workspace, including a flag that is shared with W, SHALL NOT be decided by W's team. A grant the role holds on any other environment SHALL NOT count. The user body's `assignments` and `effectiveGrants` SHALL NOT include team assignments.
 
 #### Scenario: A team grant allows a flag write in its workspace
 - **GIVEN** `dev-1` has no direct assignment and is assigned `Developer` on `Dev` through `Payments team`
@@ -173,7 +173,7 @@ A user's rights through a team SHALL be, for every assignment the user holds thr
 - **THEN** `assignments` is `[]` and `effectiveGrants` is `[]`
 
 ### Requirement: Team access rules
-Writes to a team (`PUT` and `DELETE` on a team assignment) SHALL be allowed only to an administrator (the bootstrap token, or a registered user assigned `Admin`), or to a registered user who holds `Manage-Workspace` for that workspace: directly on at least one environment, or through that workspace's own team. Reads of a team SHALL be allowed only to an administrator or to a registered user who holds `Manage-Workspace` directly on at least one environment. Role names SHALL NOT decide this: holding the grant does. Any other valid token, including a client-credentials token that matches no user, SHALL get 403 `application/problem+json`. The check order is 401, then 403, then validation or 404, so a caller who is refused gets 403 also for an unknown workspace, user, role, environment, or a malformed identifier.
+Writes to a team (`PUT` and `DELETE` on a team assignment) SHALL be allowed only to an administrator (the bootstrap token, or a registered user assigned `Admin`), or to a registered user who holds `Manage-Workspace` directly on at least one environment; a `Manage-Workspace` held through a team SHALL NOT allow any team write, not even of its own workspace. Reads of a team SHALL be allowed only to an administrator or to a registered user who holds `Manage-Workspace` directly on at least one environment. Role names SHALL NOT decide this: holding the grant does. Any other valid token, including a client-credentials token that matches no user, SHALL get 403 `application/problem+json`. The check order is 401, then 403, then validation or 404, so a caller who is refused gets 403 also for an unknown workspace, user, role, environment, or a malformed identifier.
 
 #### Scenario: Administrator writes and reads
 - **WHEN** a client with a token carrying the bootstrap role value assigns `Developer` on `Dev` to `dev-1` through `Payments team` and then retrieves the team
@@ -184,10 +184,10 @@ Writes to a team (`PUT` and `DELETE` on a team assignment) SHALL be allowed only
 - **WHEN** the client of `mgr-1` assigns `Developer` on `Dev` to `dev-1` through the team of `Search team`
 - **THEN** the response is 200
 
-#### Scenario: A team-only manager writes only its own team
+#### Scenario: A team-only manager cannot write any team
 - **GIVEN** `mgr-2` is assigned `Manager` on `Dev` through `Payments team` and has no direct assignment
 - **WHEN** the client of `mgr-2` assigns `Developer` on `Dev` to `dev-1` through the team of `Payments team`, and then through the team of `Search team`
-- **THEN** the responses are 200 and 403 and the team of `Search team` is unchanged
+- **THEN** both responses are 403 and neither team changes
 
 #### Scenario: A team-only manager cannot read teams
 - **GIVEN** `mgr-2` is assigned `Manager` on `Dev` through `Payments team` and has no direct assignment

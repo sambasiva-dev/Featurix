@@ -174,7 +174,7 @@ test('WST-E2E-02 a team add refuses unknown parents with 404, bad identifiers wi
   expect((await readTeam(request, workspace.id)).assignments).toEqual([]);
 });
 
-test('WST-E2E-03 a manager holding Manage-Workspace only through one workspace team writes and edits only that workspace', async ({
+test('WST-E2E-03 Manage-Workspace held only through a workspace team grants nothing: a team manages flags only', async ({
   access,
   request,
   ledger,
@@ -213,23 +213,20 @@ test('WST-E2E-03 a manager holding Manage-Workspace only through one workspace t
   });
   const role = await client.post(ROLES, { data: { name: `e2e-${stamp()}-role`, description: 'no' } });
 
-  // THEN the own-team write is 200 and its body lists both assignments; the other team write, the team read, the other
-  // workspace edit, the own delete, the create and the role create are 403 problems; the own edit is 200; the other
-  // team and workspace are unchanged; no workspace was added
-  expect(ownWrite.status()).toBe(200);
-  expect(summary((await ownWrite.json()) as Team)).toEqual(
-    expect.arrayContaining([`${member.identity}|Developer|Dev`, `${manager.identity}|Manager|Dev`]),
-  );
+  // THEN every team write, the team read, both workspace edits, the delete, the create and the role create are 403
+  // problems; both teams and workspaces are unchanged; no workspace was added
+  await expectForbidden(ownWrite, teamAssignmentPath(own.id, member.id, developer, Dev.id));
   await expectForbidden(otherWrite, teamAssignmentPath(other.id, member.id, developer, Dev.id));
   await expectForbidden(ownRead, teamPath(own.id));
-  expect(ownEdit.status()).toBe(200);
-  expect(((await ownEdit.json()) as Workspace).description).toBe('edited by team manager');
+  await expectForbidden(ownEdit, `${WORKSPACES}/${own.id}`);
   await expectForbidden(otherEdit, `${WORKSPACES}/${other.id}`);
   await expectForbidden(ownDelete, `${WORKSPACES}/${own.id}`);
   await expectForbidden(create, WORKSPACES);
   await expectForbidden(role, ROLES);
   expect((await readTeam(request, other.id)).assignments).toEqual([]);
+  expect(summary(await readTeam(request, own.id))).toEqual([`${manager.identity}|Manager|Dev`]);
   expect((await request.get(`${WORKSPACES}/${other.id}`)).headers()['etag']).toBe(otherTag);
+  expect((await request.get(`${WORKSPACES}/${own.id}`)).headers()['etag']).toBe(ownTag);
   expect(((await (await request.get(WORKSPACES)).json()) as Workspace[]).map((w) => w.id).sort()).toEqual(
     workspacesBefore,
   );

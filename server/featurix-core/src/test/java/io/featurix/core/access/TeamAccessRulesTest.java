@@ -86,17 +86,13 @@ class TeamAccessRulesTest {
     }
 
     @Test
-    @DisplayName("WST-U-05 workspace edit adds Manage-Workspace through that workspace's team on any environment")
-    void workspaceEditRule() {
+    @DisplayName("workspace write ignores a team-held Manage-Workspace: a team manages flags only")
+    void teamManageWorkspaceIsInert() {
         AccessProfile p = profile(List.of(), List.of(team(P, TEST, Responsibility.MANAGE_WORKSPACE)));
 
-        assertTrue(AccessRules.workspaceEdit(p, P).allowed());
-        assertFalse(AccessRules.workspaceEdit(p, S).allowed());
-        assertFalse(AccessRules.workspaceEdit(p, null).allowed());
-        assertFalse(AccessRules.workspaceEdit(profile(List.of(), List.of(team(P, DEV, Responsibility.EDIT_FLAG))), P)
-                .allowed());
-        assertTrue(AccessRules.workspaceEdit(profile(List.of(direct(DEV, Responsibility.MANAGE_WORKSPACE)), List.of()),
-                null).allowed());
+        assertFalse(AccessRules.workspaceWrite(p).allowed());
+        assertTrue(AccessRules.workspaceWrite(profile(List.of(direct(DEV, Responsibility.MANAGE_WORKSPACE)),
+                List.of())).allowed());
     }
 
     @Test

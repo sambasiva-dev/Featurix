@@ -44,16 +44,14 @@ public class SecurityConfiguration {
     private static final String ROLES = "/api/v1/roles/**";
     private static final String USERS = "/api/v1/users/**";
     private static final String WORKSPACES = "/api/v1/workspaces/**";
-    private static final String WORKSPACE = "/api/v1/workspaces/{" + WorkspaceEditAccessManager.WORKSPACE_ID_VARIABLE + "}";
-    private static final String TEAM = "/api/v1/workspaces/{" + WorkspaceEditAccessManager.WORKSPACE_ID_VARIABLE
-            + "}/team/**";
+    private static final String TEAM = "/api/v1/workspaces/{workspaceId}/team/**";
     private static final String ENVIRONMENTS = "/api/v1/environments/**";
     private static final String WORKFLOWS = "/api/v1/workflows/**";
     private static final String API = "/api/v1/**";
 
     /**
      * Builds the filter chain. Rules are checked in order and the first match wins: health is open; a feature flag update is decided by the flag's environment; writes on roles, users,
-     * environments and workflows need an administrator; user reads and team reads need an administrator or a workspace manager; a workspace edit and every team write also accept a manager through that workspace's team; creating and deleting a workspace need an administrator or a direct workspace manager; every other API route and every other exchange needs a valid token. CSRF, form
+     * environments and workflows need an administrator; user reads and team reads need an administrator or a workspace manager; creating, editing and deleting a workspace and every team write need an administrator or a direct workspace manager (a team grant manages flags only); every other API route and every other exchange needs a valid token. CSRF, form
      * login, HTTP Basic, sessions and the saved-request cache are off, and no CORS support is added.
      *
      * @param http security builder
@@ -63,8 +61,7 @@ public class SecurityConfiguration {
      * @param administration manager that lets only administrators through
      * @param userRead manager that lets administrators and workspace managers read users
      * @param authorizer decides access from the token and the stored profile
-     * @param workspaceWrite manager for creating and deleting workspaces
-     * @param workspaceEdit manager for editing a workspace and writing its team
+     * @param workspaceWrite manager for every workspace write and every team write
      * @return the filter chain
      */
     @Bean
@@ -72,7 +69,7 @@ public class SecurityConfiguration {
             SecurityProperties properties, JsonMapper jsonMapper,
             AdministrationAccessManager administration, UserReadAccessManager userRead,
             AccessAuthorizer authorizer,
-            WorkspaceWriteAccessManager workspaceWrite, WorkspaceEditAccessManager workspaceEdit) {
+            WorkspaceWriteAccessManager workspaceWrite) {
         ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(jsonMapper);
         ProblemAccessDeniedHandler accessDeniedHandler = new ProblemAccessDeniedHandler(jsonMapper);
         return http
@@ -93,10 +90,6 @@ public class SecurityConfiguration {
                         .pathMatchers(HttpMethod.PATCH, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
                         .pathMatchers(HttpMethod.DELETE, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
                         .pathMatchers(HttpMethod.GET, USERS, TEAM).access(userRead)
-                        .pathMatchers(HttpMethod.POST, TEAM).access(workspaceEdit)
-                        .pathMatchers(HttpMethod.PUT, TEAM, WORKSPACE).access(workspaceEdit)
-                        .pathMatchers(HttpMethod.PATCH, TEAM).access(workspaceEdit)
-                        .pathMatchers(HttpMethod.DELETE, TEAM).access(workspaceEdit)
                         .pathMatchers(HttpMethod.POST, WORKSPACES).access(workspaceWrite)
                         .pathMatchers(HttpMethod.PUT, WORKSPACES).access(workspaceWrite)
                         .pathMatchers(HttpMethod.PATCH, WORKSPACES).access(workspaceWrite)

@@ -24,7 +24,7 @@
 flowchart LR
     Client([API client]) -->|"manages environments, workflows, workspaces and feature flags over HTTP, bearer token required"| Featurix["Featurix platform<br/>environment, workflow, workspace, feature flag and role management live"]
     Client -->|"defines roles and per-environment responsibilities over HTTP, bearer token required"| Featurix
-    Admin([Administrator or bootstrap token]) -->|"registers users, assigns roles per environment, writes environments, workflows, workspaces and workspace teams over HTTP; stored roles, direct or through a workspace team, decide who may write"| Featurix
+    Admin([Administrator or bootstrap token]) -->|"registers users, assigns roles per environment, writes environments, workflows, workspaces and workspace teams over HTTP; stored roles decide who may write; a workspace team only grants flag rights on its own workspace's flags"| Featurix
     Client -->|"obtains a token, OAuth2 client credentials"| Idp(["Identity provider<br/>real provider not yet chosen, mock in dev and test"])
     Featurix -->|"fetches signing keys, JWKS over HTTP"| Idp
     Engineer([Engineering team]) -.->|"PLANNED: defines and promotes features"| Featurix

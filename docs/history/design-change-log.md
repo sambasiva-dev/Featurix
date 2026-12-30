@@ -13,3 +13,4 @@
 | 2026-12-29 | enable-jwt-auth | Adds io.featurix.security JWT filter chain, open actuator health, mock IdP and API service in compose, Dockerfile; every /api/v1 route needs a bearer token; no schema change |
 | 2026-12-30 | user-access-control | Adds users and user_role_assignments, feature_flags.environment_id, /api/v1/users, stored-role authorization in io.featurix.security and pure rules in core access |
 | 2026-12-30 | workspace-teams | Adds workspace_team_assignments (changeset 018), team routes, workspace write gate managers, FlagUpdateGuardFilter and BufferedJsonBody; removes FlagUpdateAccessManager |
+| 2026-12-30 | workspace-teams (correction) | Removes WorkspaceEditAccessManager, AccessRules.workspaceEdit and AccessAuthorizer.workspaceEdit; every workspace write and team write uses WorkspaceWriteAccessManager (AccessRules.workspaceWrite); no WORKSPACE/edit matchers in SecurityConfiguration |

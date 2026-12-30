@@ -31,7 +31,7 @@ class RouteCoverageIT extends AbstractAccessIT {
 
     /** How a route is guarded; {@code NONE} means unclassified. */
     enum RouteClass {
-        ADMINISTRATOR_ONLY, FLAG, WORKSPACE_WRITE, WORKSPACE_EDIT, NONE
+        ADMINISTRATOR_ONLY, FLAG, WORKSPACE_WRITE, NONE
     }
 
     /** Classifies one write route by method and mapped pattern. */
@@ -43,13 +43,13 @@ class RouteCoverageIT extends AbstractAccessIT {
             return RouteClass.FLAG;
         }
         if (TEAM_PATH.matcher(pattern).matches()) {
-            return RouteClass.WORKSPACE_EDIT;
+            return RouteClass.WORKSPACE_WRITE;
         }
         if (pattern.equals(WORKSPACES)) {
             return RouteClass.WORKSPACE_WRITE;
         }
         if (pattern.startsWith(WORKSPACES + "/")) {
-            return method == HttpMethod.PUT ? RouteClass.WORKSPACE_EDIT : RouteClass.WORKSPACE_WRITE;
+            return RouteClass.WORKSPACE_WRITE;
         }
         return RouteClass.NONE;
     }
@@ -86,9 +86,9 @@ class RouteCoverageIT extends AbstractAccessIT {
     @Test
     @DisplayName("WST-D-26 and 27 route classification")
     void classification() {
-        assertEquals(RouteClass.WORKSPACE_EDIT, classify(HttpMethod.POST, "/api/v1/workspaces/{id}/team/anything"));
+        assertEquals(RouteClass.WORKSPACE_WRITE, classify(HttpMethod.POST, "/api/v1/workspaces/{id}/team/anything"));
         assertEquals(RouteClass.WORKSPACE_WRITE, classify(HttpMethod.DELETE, "/api/v1/workspaces/{id}"));
-        assertEquals(RouteClass.WORKSPACE_EDIT, classify(HttpMethod.PUT, "/api/v1/workspaces/{id}"));
+        assertEquals(RouteClass.WORKSPACE_WRITE, classify(HttpMethod.PUT, "/api/v1/workspaces/{id}"));
         assertEquals(RouteClass.WORKSPACE_WRITE, classify(HttpMethod.POST, "/api/v1/workspaces"));
         assertEquals(RouteClass.FLAG, classify(HttpMethod.PUT, "/api/v1/features/{id}"));
         assertEquals(RouteClass.NONE, classify(HttpMethod.POST, "/api/v1/other"));

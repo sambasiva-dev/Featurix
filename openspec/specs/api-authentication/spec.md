@@ -514,7 +514,7 @@ A change to a user's assignments, to the grants of a role, or to the user regist
 - **THEN** the response is 403
 
 ### Requirement: Workspace writes need an administrator or Manage-Workspace
-POST and DELETE on `/api/v1/workspaces` and `/api/v1/workspaces/{workspaceId}` SHALL be allowed only to an administrator as defined by "Administration writes require an administrator", or to a registered user who holds `Manage-Workspace` directly on at least one environment, through an assignment of a role whose grants include it on that environment. PUT on `/api/v1/workspaces/{workspaceId}` SHALL be allowed to the same callers and also to a registered user who holds `Manage-Workspace` through an assignment in the team of that workspace. A workspace is not tied to an environment, so the environment of the assignment SHALL NOT narrow which workspace may be written. Role names SHALL NOT decide this: holding the grant does. Any other valid token SHALL get 403, before validation or lookup. GET SHALL need only a valid token.
+POST, PUT and DELETE on `/api/v1/workspaces` and `/api/v1/workspaces/{workspaceId}` SHALL be allowed only to an administrator as defined by "Administration writes require an administrator", or to a registered user who holds `Manage-Workspace` directly on at least one environment, through an assignment of a role whose grants include it on that environment. A `Manage-Workspace` held through a workspace team SHALL grant nothing here: a workspace team exists only to manage feature flags on specific environments. A workspace is not tied to an environment, so the environment of the assignment SHALL NOT narrow which workspace may be written. Role names SHALL NOT decide this: holding the grant does. Any other valid token SHALL get 403, before validation or lookup. GET SHALL need only a valid token.
 
 #### Scenario: Administrator writes a workspace
 - **GIVEN** a valid token that matches a user assigned `Admin` on `Dev`
@@ -531,10 +531,10 @@ POST and DELETE on `/api/v1/workspaces` and `/api/v1/workspaces/{workspaceId}` S
 - **WHEN** the client sends `POST /api/v1/workspaces` with a valid body
 - **THEN** the response is 201
 
-#### Scenario: Team Manage-Workspace allows editing its own workspace only
+#### Scenario: Team-only Manage-Workspace is refused every workspace write
 - **GIVEN** a valid token that matches a user assigned `Manager` on `Dev` through `Payments team` and holding no direct assignment
 - **WHEN** the client sends a valid `PUT` on `Payments team`, a valid `PUT` on `Search team`, `DELETE` on `Payments team`, and `POST /api/v1/workspaces`
-- **THEN** the responses are 200, 403, 403, and 403
+- **THEN** the responses are 403, 403, 403, and 403 and nothing changes
 
 #### Scenario: Manage-Flag does not allow workspace writes
 - **GIVEN** a valid token that matches a user assigned `Developer` on `Dev`, who holds `Manage-Flag` but not `Manage-Workspace`

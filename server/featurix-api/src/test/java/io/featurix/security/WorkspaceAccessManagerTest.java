@@ -44,7 +44,6 @@ class WorkspaceAccessManagerTest {
     private final AccessAuthorizer authorizer = new AccessAuthorizer(repository, mock(FeatureFlagRepository.class),
             new SecurityProperties("iss", "aud", "tid", null, null, null, null, "oid", null));
     private final WorkspaceWriteAccessManager write = new WorkspaceWriteAccessManager(authorizer);
-    private final WorkspaceEditAccessManager edit = new WorkspaceEditAccessManager(authorizer);
 
     private static Mono<Authentication> auth(Object... claims) {
         Jwt.Builder builder = Jwt.withTokenValue("t").header("alg", "RS256").issuedAt(Instant.now())
@@ -60,7 +59,7 @@ class WorkspaceAccessManagerTest {
     }
 
     private static AuthorizationContext context(MockServerWebExchange exchange, String workspace) {
-        return new AuthorizationContext(exchange, Map.of(WorkspaceEditAccessManager.WORKSPACE_ID_VARIABLE, workspace));
+        return new AuthorizationContext(exchange, Map.of("workspaceId", workspace));
     }
 
     private void direct(String identity, String grant) {
@@ -79,15 +78,13 @@ class WorkspaceAccessManagerTest {
 
         assertTrue(write.authorize(auth("roles", List.of("featurix-admin")), context(exchange, P.toString()))
                 .block().isGranted());
-        assertTrue(edit.authorize(auth("roles", List.of("featurix-admin")), context(exchange, "not-a-uuid"))
-                .block().isGranted());
 
         verifyNoInteractions(repository);
         assertNull(exchange.getAttribute(Denial.ATTRIBUTE));
     }
 
     @Test
-    @DisplayName("WST-U-12 write counts a direct Manage-Workspace and an administrator, never a team grant")
+    @DisplayName("WST-U-12 write counts a direct Manage-Workspace and an administrator, never a team grant (edit and team writes use the same manager)")
     void writeRule() {
         direct("mgr", "Manage-Workspace");
         when(repository.findAccessRows("adm")).thenReturn(Flux.just(new AccessRow(USER, RoleRules.ADMIN_ID, DEV, null)));
@@ -101,20 +98,6 @@ class WorkspaceAccessManagerTest {
     }
 
     @Test
-    @DisplayName("WST-U-12 edit adds the workspace's own team and passes the path variable unchanged")
-    void editRule() {
-        teamOnly("team", P, "Manage-Workspace");
-
-        assertTrue(edit.authorize(auth("oid", "team"), context(exchange(), P.toString())).block().isGranted());
-        MockServerWebExchange other = exchange();
-        assertFalse(edit.authorize(auth("oid", "team"), context(other, S.toString())).block().isGranted());
-        assertEquals(DenialReason.MISSING_GRANT, other.getAttribute(Denial.ATTRIBUTE));
-        assertFalse(edit.authorize(auth("oid", "team"), context(exchange(), "not-a-uuid")).block().isGranted());
-        direct("mgr", "Manage-Workspace");
-        assertTrue(edit.authorize(auth("oid", "mgr"), context(exchange(), "not-a-uuid")).block().isGranted());
-    }
-
-    @Test
     @DisplayName("WST-U-12 an unregistered caller and an empty authentication get an explicit denial")
     void explicitDenials() {
         when(repository.findAccessRows("none")).thenReturn(Flux.empty());
@@ -122,7 +105,7 @@ class WorkspaceAccessManagerTest {
         MockServerWebExchange empty = exchange();
 
         assertFalse(write.authorize(auth("oid", "none"), context(unregistered, P.toString())).block().isGranted());
-        assertFalse(edit.authorize(Mono.empty(), context(empty, P.toString())).block().isGranted());
+        assertFalse(write.authorize(Mono.empty(), context(empty, P.toString())).block().isGranted());
 
         assertEquals(DenialReason.USER_NOT_REGISTERED, unregistered.getAttribute(Denial.ATTRIBUTE));
         assertEquals(DenialReason.USER_NOT_REGISTERED, empty.getAttribute(Denial.ATTRIBUTE));
@@ -134,11 +117,9 @@ class WorkspaceAccessManagerTest {
         when(repository.findAccessRows("down")).thenReturn(Flux.error(new IllegalStateException("db down")));
 
         Mono<AuthorizationResult> writeResult = write.authorize(auth("oid", "down"), context(exchange(), P.toString()));
-        Mono<AuthorizationResult> editResult = edit.authorize(auth("oid", "down"), context(exchange(), P.toString()));
 
         assertThrows(AccessCheckFailedException.class, writeResult::block);
-        assertThrows(AccessCheckFailedException.class, editResult::block);
-        assertTrue(edit.authorize(auth("roles", List.of("featurix-admin")), context(exchange(), P.toString()))
+        assertTrue(write.authorize(auth("roles", List.of("featurix-admin")), context(exchange(), P.toString()))
                 .block().isGranted());
     }
 }

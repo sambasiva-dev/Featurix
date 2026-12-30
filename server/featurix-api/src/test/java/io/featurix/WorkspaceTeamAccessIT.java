@@ -20,19 +20,21 @@ class WorkspaceTeamAccessIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-TEM-32 to 36 a team-only manager writes its own team, not another; reads need the user-read rule")
-    void scopedToTheOwnWorkspace() {
-        String manager = tm(p, "tm-1", "Manager", dev, "Manage-Workspace");
+    @DisplayName("team writes need an administrator or a direct Manage-Workspace; a team-held one does nothing")
+    void teamWritesNeedADirectManager() {
+        String teamOnly = tm(p, "tm-1", "Manager", dev, "Manage-Workspace");
         String role = roleId("Manager");
         String user = registerUser("dev-2").id();
+        String direct = holder("dir-1", "Director", dev, "Manage-Workspace");
 
-        assertEquals(200, putAs(manager, teamAssignmentPath(p, user, role, dev), null).status());
-        assertForbidden(putAs(manager, teamAssignmentPath(s, user, role, dev), null),
-                teamAssignmentPath(s, user, role, dev));
-        assertForbidden(deleteAs(manager, teamAssignmentPath(s, user, role, dev)),
-                teamAssignmentPath(s, user, role, dev));
-        assertEquals(200, deleteAs(manager, teamAssignmentPath(p, user, role, dev)).status());
-        assertForbidden(getAs(manager, teamPath(p)), teamPath(p));
+        assertForbidden(putAs(teamOnly, teamAssignmentPath(p, user, role, dev), null),
+                teamAssignmentPath(p, user, role, dev));
+        assertForbidden(deleteAs(teamOnly, teamAssignmentPath(p, user, role, dev)),
+                teamAssignmentPath(p, user, role, dev));
+        assertForbidden(getAs(teamOnly, teamPath(p)), teamPath(p));
+        assertEquals(200, putAs(direct, teamAssignmentPath(s, user, role, dev), null).status());
+        assertEquals(200, deleteAs(direct, teamAssignmentPath(s, user, role, dev)).status());
+        assertEquals(200, getAs(direct, teamPath(p)).status());
     }
 
     @Test
@@ -51,13 +53,9 @@ class WorkspaceTeamAccessIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-D-15 and D-16 a team-only manager assigns within its team but administers nothing else")
+    @DisplayName("WST-D-16 a team-only manager administers nothing")
     void noAdministration() {
         String manager = tm(p, "tm-1", "Manager", dev, "Manage-Workspace");
-        String role = roleId("Manager");
-        String user = registerUser("dev-2").id();
-        assertEquals(200, putAs(manager, teamAssignmentPath(p, user, role, dev), null).status());
-        String second = tokens.withIdentity(TestTokens.IDENTITY_CLAIM, "dev-2");
 
         assertForbidden(getAs(manager, "/api/v1/users"), "/api/v1/users");
         assertForbidden(postAs(manager, ROLES, VALID_ROLE_BODY), ROLES);
@@ -65,9 +63,7 @@ class WorkspaceTeamAccessIT extends TeamFixtures {
         assertForbidden(postAs(manager, "/api/v1/workflows", "{}"), "/api/v1/workflows");
         assertForbidden(postAs(manager, WORKSPACES, "{}"), WORKSPACES);
         assertForbidden(deleteAs(manager, WORKSPACES + "/" + p), WORKSPACES + "/" + p);
-        assertForbidden(postAs(second, WORKSPACES, "{}"), WORKSPACES);
-        assertEquals(400, putAs(second, WORKSPACES + "/" + p, "{}").status());
-        assertForbidden(putAs(second, WORKSPACES + "/" + s, "{}"), WORKSPACES + "/" + s);
+        assertForbidden(putAs(manager, WORKSPACES + "/" + p, "{}"), WORKSPACES + "/" + p);
     }
 
     @Test

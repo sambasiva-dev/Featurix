@@ -163,32 +163,14 @@ public final class AccessRules {
 
     /**
      * Decides creating or deleting a workspace: an administrator, or a direct holder of {@code Manage-Workspace} on
-     * any environment. A team grant does not count here.
+     * any environment. A team grant never counts: it manages flags only. The same rule covers editing a workspace
+     * and writing its team.
      *
      * @param profile the caller's profile
      * @return allowed, or denied as unregistered or as missing the grant
      */
     public static AccessDecision workspaceWrite(AccessProfile profile) {
         return mayReadUsers(profile) ? AccessDecision.allow() : AccessDecision.deny(refusalReason(profile));
-    }
-
-    /**
-     * Decides editing one workspace and every write of its team: {@link #workspaceWrite}, or {@code Manage-Workspace}
-     * through any team row of that workspace, on any environment. A {@code null} workspace (a malformed id) means
-     * direct rights only.
-     *
-     * @param profile the caller's profile
-     * @param workspaceId the workspace, or {@code null} when the path id is unusable
-     * @return allowed, or denied as unregistered or as missing the grant
-     */
-    public static AccessDecision workspaceEdit(AccessProfile profile, UUID workspaceId) {
-        if (workspaceWrite(profile).allowed()) {
-            return AccessDecision.allow();
-        }
-        boolean throughTeam = workspaceId != null && profile.registered() && profile.teamAssignments().stream()
-                .filter(team -> team.workspaceId().equals(workspaceId))
-                .anyMatch(team -> covers(team.grants(), Responsibility.MANAGE_WORKSPACE));
-        return throughTeam ? AccessDecision.allow() : AccessDecision.deny(refusalReason(profile));
     }
 
     /**

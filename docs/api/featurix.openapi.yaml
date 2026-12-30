@@ -475,8 +475,8 @@ paths:
       operationId: updateWorkspace
       summary: Update a workspace
       description: |
-        **BREAKING:** needs an administrator, a direct `Manage-Workspace` grant, or `Manage-Workspace` held through this
-        workspace's team (`403` otherwise, before lookup or validation).
+        **BREAKING:** needs an administrator or a direct `Manage-Workspace` grant (`403` otherwise, before lookup or
+        validation). A `Manage-Workspace` held through a workspace team grants nothing.
 
         Replaces the workspace's `name`, `description` and default workflow. The checks run in this order: the workspace
         must exist, a supplied `If-Match` must match the current version, then the default workflow must exist. Without
@@ -555,7 +555,7 @@ paths:
       description: |
         Every workspace has exactly one team: the set of (user, role, environment) assignments held through it. The
         team has no name, no identifier and no `ETag`. Needs an administrator or a `Manage-Workspace` holder on any
-        environment; a manager who holds it only through a team gets `403` here. `POST` and `PUT` on this path have no
+        environment; a holder of it only through a team gets `403` here. `POST` and `PUT` on this path have no
         handler (`405`).
       responses:
         '200':
@@ -585,8 +585,8 @@ paths:
       operationId: addTeamAssignment
       summary: Add an assignment to a workspace team
       description: |
-        Needs an administrator, a direct `Manage-Workspace` grant, or `Manage-Workspace` through this workspace's team.
-        Idempotent; no request body. Unknown workspace, user, role or environment is `404`, checked before the rule
+        Needs an administrator or a direct `Manage-Workspace` grant; a `Manage-Workspace` held through a workspace team
+        grants nothing (`403`). Idempotent; no request body. Unknown workspace, user, role or environment is `404`, checked before the rule
         that the `Admin` role is organization-wide and cannot be assigned through a team (`409`).
       responses:
         '200':
@@ -610,7 +610,7 @@ paths:
       operationId: removeTeamAssignment
       summary: Remove an assignment from a workspace team
       description: |
-        Same access as adding. Idempotent for known parents; an unknown one is `404`. A direct assignment of the user
+        Same access as adding (administrator or direct `Manage-Workspace` only). Idempotent for known parents; an unknown one is `404`. A direct assignment of the user
         is never touched.
       responses:
         '200':
