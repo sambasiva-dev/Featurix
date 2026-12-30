@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the Role API capability: callers can list, create, retrieve, update, and delete named roles, read the fixed list of responsibilities, and add or remove per-environment grants of those responsibilities, with six seeded roles and a protected Admin role. It defines roles only; nothing enforces them yet.
+Defines the Role API capability: callers can list, create, retrieve, update, and delete named roles, read the fixed list of responsibilities, and add or remove per-environment grants of those responsibilities, with six seeded roles and a protected Admin role. Stored roles now decide who may change flags, environments and workflows and who administers users and roles (workspace writes excluded).
 
 ## Requirements
 
