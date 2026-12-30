@@ -34,10 +34,11 @@ class RouteMatrixIT extends AbstractSecurityIT {
     /** One request of the matrix; {@code listed} is false for rows that are not operations of the OpenAPI file. */
     private record Row(HttpMethod method, String template, String path, boolean listed) {
 
-        /** Roles, users, environments and workflows are administered by administrators only. */
+        /** Writes on roles, users, environments, workflows and feature flags: a token with no grant is refused. */
         boolean roleWrite() {
             if (!listed || !(template.startsWith("/api/v1/roles") || template.startsWith("/api/v1/users")
-                    || template.startsWith("/api/v1/environments") || template.startsWith("/api/v1/workflows"))) {
+                    || template.startsWith("/api/v1/environments") || template.startsWith("/api/v1/workflows")
+                    || template.startsWith("/api/v1/features"))) {
                 return false;
             }
             return method == HttpMethod.POST || method == HttpMethod.PUT || method == HttpMethod.DELETE;

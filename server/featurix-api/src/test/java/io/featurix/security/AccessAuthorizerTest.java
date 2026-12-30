@@ -34,9 +34,11 @@ class AccessAuthorizerTest {
     private static final UUID DEVELOPER = UUID.randomUUID();
 
     private final UserRepository repository = mock(UserRepository.class);
+    private final io.featurix.featureflag.repository.FeatureFlagRepository flagRepository =
+            mock(io.featurix.featureflag.repository.FeatureFlagRepository.class);
 
     private AccessAuthorizer authorizer(String rolesClaim, String identityClaim, String bootstrap) {
-        return new AccessAuthorizer(repository, new SecurityProperties("iss", "aud", "tid", null, null, null,
+        return new AccessAuthorizer(repository, flagRepository, new SecurityProperties("iss", "aud", "tid", null, null, null,
                 rolesClaim, identityClaim, bootstrap));
     }
 

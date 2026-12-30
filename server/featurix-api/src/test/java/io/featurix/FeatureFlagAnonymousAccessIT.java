@@ -54,9 +54,12 @@ class FeatureFlagAnonymousAccessIT extends AbstractSecurityIT {
     }
 
     @Test
-    @DisplayName("I-66 feature flags: write with a valid token succeeds")
+    @DisplayName("I-66 feature flags: write with an administrator token succeeds, one without a grant is refused")
     void writeWithValidTokenReturns201() {
-        Reply created = postAs(tokens.noRoles(), FEATURES, flagBody());
+        Reply refused = postAs(tokens.noRoles(), FEATURES, flagBody());
+        assertForbidden(refused, FEATURES);
+
+        Reply created = postAs(tokens.admin(), FEATURES, flagBody());
 
         assertEquals(201, created.status(), created.text());
         assertEquals("PAYMENTS-API", created.json().path("name").asString());

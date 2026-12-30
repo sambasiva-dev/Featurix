@@ -32,7 +32,7 @@ import reactor.core.publisher.Mono;
 class AdministrationAccessManagerTest {
 
     private final UserRepository repository = mock(UserRepository.class);
-    private final AccessAuthorizer authorizer = new AccessAuthorizer(repository,
+    private final AccessAuthorizer authorizer = new AccessAuthorizer(repository, mock(io.featurix.featureflag.repository.FeatureFlagRepository.class),
             new SecurityProperties("iss", "aud", "tid", null, null, null, null, "oid", null));
     private final AdministrationAccessManager administration = new AdministrationAccessManager(authorizer);
     private final UserReadAccessManager userRead = new UserReadAccessManager(authorizer);

@@ -10,9 +10,11 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.featurix.core.access.AccessDecision;
+import io.featurix.core.access.DenialReason;
 import io.featurix.core.access.AccessProfile;
 import io.featurix.core.access.AccessRules;
 import io.featurix.core.role.Responsibility;
+import io.featurix.featureflag.repository.FeatureFlagRepository;
 import io.featurix.user.entity.AccessRow;
 import io.featurix.user.repository.UserRepository;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -31,16 +33,20 @@ import reactor.core.publisher.Mono;
 public class AccessAuthorizer {
 
     private final UserRepository userRepository;
+    private final FeatureFlagRepository featureFlagRepository;
     private final SecurityProperties properties;
 
     /**
      * Creates the authorizer.
      *
-     * @param userRepository repository whose access lookup is the only query made
+     * @param userRepository repository whose access lookup is the query that loads a profile
+     * @param featureFlagRepository repository read only for the environment of one flag, on updates
      * @param properties security settings naming the claims and the bootstrap value
      */
-    public AccessAuthorizer(UserRepository userRepository, SecurityProperties properties) {
+    public AccessAuthorizer(UserRepository userRepository, FeatureFlagRepository featureFlagRepository,
+            SecurityProperties properties) {
         this.userRepository = userRepository;
+        this.featureFlagRepository = featureFlagRepository;
         this.properties = properties;
     }
 
@@ -88,6 +94,53 @@ public class AccessAuthorizer {
     }
 
     /**
+     * Decides an update of one flag, whose environment is read only when the caller could be allowed at all: a
+     * bootstrap token and a stored administrator are allowed without reading the flag, a caller who holds no edit
+     * capable grant anywhere is refused without reading it, and only then is the flag's own environment read. A flag
+     * that does not exist, an identifier that is not a UUID and an environment the caller does not hold all deny.
+     *
+     * @param token verified token
+     * @param flagId the flag identifier from the path, as text
+     * @return the decision; never empty
+     */
+    public Mono<AccessDecision> flagUpdate(Jwt token, String flagId) {
+        if (isBootstrap(token)) {
+            return Mono.just(AccessDecision.allow());
+        }
+        return profile(token).flatMap(profile -> {
+            AccessDecision early = AccessRules.flagWriteSomewhere(profile, Responsibility.EDIT_FLAG);
+            if (!early.allowed() || AccessRules.isAdministrator(profile)) {
+                return Mono.just(early);
+            }
+            UUID id;
+            try {
+                id = UUID.fromString(flagId);
+            } catch (IllegalArgumentException exception) {
+                return Mono.just(AccessDecision.deny(DenialReason.MISSING_GRANT));
+            }
+            return featureFlagRepository.findEnvironmentIdById(id)
+                    .map(environmentId -> AccessRules.flagWrite(profile, Responsibility.EDIT_FLAG, environmentId))
+                    .defaultIfEmpty(AccessDecision.deny(DenialReason.MISSING_GRANT))
+                    .onErrorMap(failure -> !(failure instanceof AccessCheckFailedException),
+                            AccessCheckFailedException::new);
+        });
+    }
+
+    /**
+     * Loads the profile of the token's identity without the bootstrap shortcut: an identity claim that is not a
+     * non-blank string is unregistered and no query is made.
+     *
+     * @param token verified token
+     * @return the profile; never empty
+     */
+    public Mono<AccessProfile> profile(Jwt token) {
+        Object identity = token.getClaim(properties.identityClaim());
+        return identity instanceof String value && !value.isBlank()
+                ? loadProfile(value)
+                : Mono.just(AccessProfile.UNREGISTERED);
+    }
+
+    /**
      * Tells whether the token is a bootstrap administrator: its roles claim is a collection that holds the bootstrap
      * value exactly. The match is case-sensitive and adds no prefix; a bare string is not a collection.
      *
@@ -117,11 +170,7 @@ public class AccessAuthorizer {
         if (isBootstrap(token)) {
             return Mono.just(AccessDecision.allow());
         }
-        Object identity = token.getClaim(properties.identityClaim());
-        Mono<AccessProfile> profile = identity instanceof String value && !value.isBlank()
-                ? loadProfile(value)
-                : Mono.just(AccessProfile.UNREGISTERED);
-        return profile.map(rule);
+        return profile(token).map(rule);
     }
 
     private static AccessProfile toProfile(List<AccessRow> rows) {

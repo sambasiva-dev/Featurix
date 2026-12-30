@@ -60,8 +60,8 @@ class AdministrationWriteAuthorizationIT extends AbstractAccessIT {
             assertForbidden(putAs(token, ROLES + "/" + role, VALID_ROLE_BODY), ROLES + "/" + role);
             assertForbidden(deleteAs(token, ROLES + "/" + role), ROLES + "/" + role);
             assertForbidden(postAs(token, "/api/v1/environments", "{\"name\":\"Nope\"}"), "/api/v1/environments");
-            assertForbidden(deleteAs(token, "/api/v1/environments/" + envs.get("Prod")),
-                    "/api/v1/environments/" + envs.get("Prod"));
+            assertForbidden(deleteAs(token, "/api/v1/environments/" + envs.get("Production")),
+                    "/api/v1/environments/" + envs.get("Production"));
             assertForbidden(postAs(token, WORKFLOWS, workflowBody("Other path", "d", envs.get("Dev"))), WORKFLOWS);
             assertForbidden(postAs(token, USERS, userBody("u-x")), USERS);
             String assignment = assignmentPath(target, role, envs.get("Dev"));

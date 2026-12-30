@@ -34,6 +34,7 @@ class SecurityStartupIT {
     @ValueSource(strings = {"audience", "issuer", "tenant-id", "identity-claim"})
     void startupFailsNamingTheMissingPropertyAndNeverBindsThePort(String missing) throws IOException {
         int port = freePort();
+        List<String> arguments = new ArrayList<>();
         List<String> properties = new ArrayList<>(List.of(
                 "server.port=" + port,
                 "FEATURIX_DB_HOST=" + POSTGRES.getHost(),
@@ -41,6 +42,10 @@ class SecurityStartupIT {
                 "FEATURIX_DB_NAME=" + POSTGRES.getDatabaseName(),
                 "FEATURIX_DB_USER=" + POSTGRES.getUsername(),
                 "FEATURIX_DB_PASSWORD=" + POSTGRES.getPassword()));
+        if (missing.equals("identity-claim")) {
+            // The test classpath supplies a default claim, so "missing" is a blank command line value here.
+            arguments.add("--featurix.security.identity-claim=");
+        }
         for (String setting : List.of("issuer=https://idp.example/featurix", "audience=featurix-api",
                 "tenant-id=11111111-1111-1111-1111-111111111111", "identity-claim=oid")) {
             if (!setting.startsWith(missing + "=")) {
@@ -53,7 +58,7 @@ class SecurityStartupIT {
             started = new SpringApplicationBuilder(FeaturixApiApplication.class)
                     .web(WebApplicationType.REACTIVE)
                     .properties(properties.toArray(String[]::new))
-                    .run();
+                    .run(arguments.toArray(String[]::new));
         } catch (RuntimeException e) {
             failure = e;
         } finally {

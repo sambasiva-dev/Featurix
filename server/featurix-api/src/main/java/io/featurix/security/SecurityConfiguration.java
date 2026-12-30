@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -42,12 +43,13 @@ public class SecurityConfiguration {
     private static final String HEALTH = "/actuator/health";
     private static final String ROLES = "/api/v1/roles/**";
     private static final String USERS = "/api/v1/users/**";
+    private static final String FLAG = "/api/v1/features/{" + FlagUpdateAccessManager.FLAG_ID_VARIABLE + "}";
     private static final String ENVIRONMENTS = "/api/v1/environments/**";
     private static final String WORKFLOWS = "/api/v1/workflows/**";
     private static final String API = "/api/v1/**";
 
     /**
-     * Builds the filter chain. Rules are checked in order and the first match wins: health is open; writes on roles, users,
+     * Builds the filter chain. Rules are checked in order and the first match wins: health is open; a feature flag update is decided by the flag's environment; writes on roles, users,
      * environments and workflows need an administrator; user reads need an administrator or a workspace manager; every other API route and every other exchange needs a valid token. CSRF, form
      * login, HTTP Basic, sessions and the saved-request cache are off, and no CORS support is added.
      *
@@ -57,12 +59,15 @@ public class SecurityConfiguration {
      * @param jsonMapper application JSON mapper, used to write 401 and 403 problem bodies
      * @param administration manager that lets only administrators through
      * @param userRead manager that lets administrators and workspace managers read users
+     * @param flagUpdate manager that decides a flag update by the flag's own environment
+     * @param authorizer decides access from the token and the stored profile
      * @return the filter chain
      */
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, ReactiveJwtDecoder decoder,
             SecurityProperties properties, JsonMapper jsonMapper,
-            AdministrationAccessManager administration, UserReadAccessManager userRead) {
+            AdministrationAccessManager administration, UserReadAccessManager userRead,
+            FlagUpdateAccessManager flagUpdate, AccessAuthorizer authorizer) {
         ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(jsonMapper);
         ProblemAccessDeniedHandler accessDeniedHandler = new ProblemAccessDeniedHandler(jsonMapper);
         return http
@@ -72,6 +77,8 @@ public class SecurityConfiguration {
                 .logout(ServerHttpSecurity.LogoutSpec::disable)
                 .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
+                .addFilterAfter(new FlagCreateGuardFilter(authorizer, jsonMapper, accessDeniedHandler),
+                        SecurityWebFiltersOrder.AUTHORIZATION)
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.GET, HEALTH).permitAll()
                         .pathMatchers(HttpMethod.POST, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
@@ -79,6 +86,7 @@ public class SecurityConfiguration {
                         .pathMatchers(HttpMethod.PATCH, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
                         .pathMatchers(HttpMethod.DELETE, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
                         .pathMatchers(HttpMethod.GET, USERS).access(userRead)
+                        .pathMatchers(HttpMethod.PUT, FLAG).access(flagUpdate)
                         .pathMatchers(API).authenticated()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
