@@ -88,6 +88,16 @@ public interface FeatureFlagRepository extends ReactiveCrudRepository<FeatureFla
     Mono<UUID> findEnvironmentIdById(UUID id);
 
     /**
+     * Reads where one flag lives, for the access check of an update: its environment and its owning workspace. Shares
+     * are not read. No rule lives here.
+     *
+     * @param id feature flag identifier
+     * @return the placement, empty when no flag has the identifier
+     */
+    @Query("SELECT environment_id, workspace_id FROM feature_flags WHERE id = :id")
+    Mono<FlagPlacement> findPlacementById(UUID id);
+
+    /**
      * Returns every flag a workspace sees, owned or shared in, with all shares of each returned flag, in one statement.
      * One row per flag and share; a flag with no shares has one row with empty share columns. Ordered by name in binary
      * code-point order, then by flag identifier so that the rows of one flag stay together, then by share position.

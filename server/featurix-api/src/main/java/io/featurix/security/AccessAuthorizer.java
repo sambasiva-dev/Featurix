@@ -183,7 +183,7 @@ public class AccessAuthorizer {
             if (row.roleId() == null || row.environmentId() == null) {
                 continue;
             }
-            String key = row.roleId() + "|" + row.environmentId();
+            String key = row.workspaceId() + "|" + row.roleId() + "|" + row.environmentId();
             heads.putIfAbsent(key, row);
             Set<Responsibility> held = grants.computeIfAbsent(key, k -> EnumSet.noneOf(Responsibility.class));
             if (row.responsibility() != null) {
@@ -191,9 +191,16 @@ public class AccessAuthorizer {
                         () -> new IllegalStateException("Stored grant has an unknown responsibility")));
             }
         }
-        List<AccessProfile.AssignedRole> assignments = new ArrayList<>(heads.size());
-        heads.forEach((key, row) -> assignments.add(
-                new AccessProfile.AssignedRole(row.roleId(), row.environmentId(), grants.get(key))));
-        return new AccessProfile(true, assignments);
+        List<AccessProfile.AssignedRole> assignments = new ArrayList<>();
+        List<AccessProfile.TeamAssignedRole> teamAssignments = new ArrayList<>();
+        heads.forEach((key, row) -> {
+            if (row.workspaceId() == null) {
+                assignments.add(new AccessProfile.AssignedRole(row.roleId(), row.environmentId(), grants.get(key)));
+            } else {
+                teamAssignments.add(new AccessProfile.TeamAssignedRole(row.workspaceId(), row.roleId(),
+                        row.environmentId(), grants.get(key)));
+            }
+        });
+        return new AccessProfile(true, assignments, teamAssignments);
     }
 }

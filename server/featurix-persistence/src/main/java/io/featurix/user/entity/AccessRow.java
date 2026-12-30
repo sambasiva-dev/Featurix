@@ -18,5 +18,18 @@ public record AccessRow(
         @Column("user_id") UUID userId,
         @Column("role_id") UUID roleId,
         @Column("environment_id") UUID environmentId,
-        @Column("responsibility") String responsibility) {
+        @Column("responsibility") String responsibility,
+        @Column("workspace_id") UUID workspaceId) {
+
+    /**
+     * Creates a direct row, one that does not come from a workspace team.
+     *
+     * @param userId the registered user
+     * @param roleId the assigned role, null for a user with no assignment
+     * @param environmentId the assigned environment, null for a user with no assignment
+     * @param responsibility one grant of the role on that environment, null when it holds none
+     */
+    public AccessRow(UUID userId, UUID roleId, UUID environmentId, String responsibility) {
+        this(userId, roleId, environmentId, responsibility, null);
+    }
 }

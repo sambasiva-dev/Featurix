@@ -126,6 +126,36 @@ class UserAccessQueryIT {
         assertNull(readerRows.getFirst().responsibility());
     }
 
+    /** WST-D-04: direct rows carry a null workspace, team rows carry the workspace, a team-only user keeps its one direct row. */
+    @Test
+    void accessLookupAddsTeamRowsWithTheirWorkspace() throws SQLException {
+        UUID dev = insertEnvironment("Dev");
+        UUID role = insertRole("Developer");
+        UUID user = insertUser("t-1");
+        UUID workflow = UUID.randomUUID();
+        execute("INSERT INTO workflows (id, name, description, version, created_at, updated_at) VALUES ('" + workflow
+                + "', 'Release path', 'd', 1, now(), now())");
+        UUID workspace = UUID.randomUUID();
+        execute("INSERT INTO workspaces (id, name, description, default_workflow_id, version, created_at, updated_at)"
+                + " VALUES ('" + workspace + "', 'Payments team', 'd', '" + workflow + "', 1, now(), now())");
+        execute("INSERT INTO role_grants VALUES ('" + role + "', 'Edit-Flag', '" + dev + "')");
+        execute("INSERT INTO workspace_team_assignments VALUES ('" + workspace + "', '" + user + "', '" + role + "', '"
+                + dev + "')");
+
+        List<AccessRow> rows = users.findAccessRows("t-1").collectList().block();
+
+        assertNotNull(rows);
+        assertEquals(2, rows.size());
+        AccessRow direct = rows.stream().filter(row -> row.workspaceId() == null).findFirst().orElseThrow();
+        assertNull(direct.roleId());
+        assertNull(direct.environmentId());
+        AccessRow team = rows.stream().filter(row -> row.workspaceId() != null).findFirst().orElseThrow();
+        assertEquals(workspace, team.workspaceId());
+        assertEquals(role, team.roleId());
+        assertEquals(dev, team.environmentId());
+        assertEquals("Edit-Flag", team.responsibility());
+    }
+
     @Test
     void aUserWithoutAssignmentsReturnsOneRowWithNullRoleAndEnvironment() throws SQLException {
         UUID user = insertUser("lonely");

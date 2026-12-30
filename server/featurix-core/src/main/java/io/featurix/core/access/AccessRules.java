@@ -93,10 +93,102 @@ public final class AccessRules {
      * @return allowed, or denied as unregistered or as missing the grant
      */
     public static AccessDecision flagWrite(AccessProfile profile, Responsibility responsibility, UUID environmentId) {
-        if (isAdministrator(profile) || permits(profile, responsibility, environmentId)) {
+        return flagWrite(profile, responsibility, environmentId, null);
+    }
+
+    /**
+     * Decides a feature flag write on one environment of one workspace: an administrator, a direct holder of the
+     * responsibility there, or, when a workspace is given, a holder through that workspace's team. A {@code null}
+     * workspace means direct rights only, so an unusable workspace can deny a team caller but never a direct one.
+     *
+     * @param profile the caller's profile
+     * @param responsibility {@code Manage-Flag} to create or delete, {@code Edit-Flag} to update
+     * @param environmentId the flag's environment
+     * @param workspaceId the flag's owning workspace, or {@code null} for direct rights only
+     * @return allowed, or denied as unregistered or as missing the grant
+     */
+    public static AccessDecision flagWrite(AccessProfile profile, Responsibility responsibility, UUID environmentId,
+            UUID workspaceId) {
+        if (isAdministrator(profile) || permits(profile, responsibility, environmentId)
+                || (workspaceId != null && permitsThroughTeam(profile, responsibility, environmentId, workspaceId))) {
             return AccessDecision.allow();
         }
         return AccessDecision.deny(refusalReason(profile));
+    }
+
+    /**
+     * Decides a flag update that may move the flag to another workspace. An administrator or a direct holder on the
+     * flag's environment may update and move freely. Anyone else needs the right through the owning workspace's team,
+     * and, when the target differs from the owner, through the target workspace's team too. A missing target denies.
+     *
+     * @param profile the caller's profile
+     * @param responsibility {@code Edit-Flag}
+     * @param environmentId the flag's stored environment
+     * @param ownerId the flag's stored owning workspace
+     * @param targetId the workspace named by the request, or {@code null} when unusable
+     * @return allowed, or denied as unregistered or as missing the grant
+     */
+    public static AccessDecision flagUpdateTarget(AccessProfile profile, Responsibility responsibility,
+            UUID environmentId, UUID ownerId, UUID targetId) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        if (isAdministrator(profile) || permits(profile, responsibility, environmentId)) {
+            return AccessDecision.allow();
+        }
+        boolean throughOwner = permitsThroughTeam(profile, responsibility, environmentId, ownerId);
+        boolean throughTarget = targetId != null
+                && (targetId.equals(ownerId) || permitsThroughTeam(profile, responsibility, environmentId, targetId));
+        return throughOwner && throughTarget
+                ? AccessDecision.allow()
+                : AccessDecision.deny(refusalReason(profile));
+    }
+
+    /**
+     * Tells whether the caller holds a responsibility on one environment through the team of one workspace.
+     *
+     * @param profile the caller's profile
+     * @param responsibility the responsibility needed
+     * @param environmentId the environment it is needed on
+     * @param workspaceId the workspace whose team must hold it
+     * @return {@code true} when a team assignment of that workspace on that environment grants it
+     */
+    public static boolean permitsThroughTeam(AccessProfile profile, Responsibility responsibility,
+            UUID environmentId, UUID workspaceId) {
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(environmentId, "environmentId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        return profile.registered() && profile.teamAssignments().stream()
+                .filter(team -> team.workspaceId().equals(workspaceId) && team.environmentId().equals(environmentId))
+                .anyMatch(team -> covers(team.grants(), responsibility));
+    }
+
+    /**
+     * Decides creating or deleting a workspace: an administrator, or a direct holder of {@code Manage-Workspace} on
+     * any environment. A team grant does not count here.
+     *
+     * @param profile the caller's profile
+     * @return allowed, or denied as unregistered or as missing the grant
+     */
+    public static AccessDecision workspaceWrite(AccessProfile profile) {
+        return mayReadUsers(profile) ? AccessDecision.allow() : AccessDecision.deny(refusalReason(profile));
+    }
+
+    /**
+     * Decides editing one workspace and every write of its team: {@link #workspaceWrite}, or {@code Manage-Workspace}
+     * through any team row of that workspace, on any environment. A {@code null} workspace (a malformed id) means
+     * direct rights only.
+     *
+     * @param profile the caller's profile
+     * @param workspaceId the workspace, or {@code null} when the path id is unusable
+     * @return allowed, or denied as unregistered or as missing the grant
+     */
+    public static AccessDecision workspaceEdit(AccessProfile profile, UUID workspaceId) {
+        if (workspaceWrite(profile).allowed()) {
+            return AccessDecision.allow();
+        }
+        boolean throughTeam = workspaceId != null && profile.registered() && profile.teamAssignments().stream()
+                .filter(team -> team.workspaceId().equals(workspaceId))
+                .anyMatch(team -> covers(team.grants(), Responsibility.MANAGE_WORKSPACE));
+        return throughTeam ? AccessDecision.allow() : AccessDecision.deny(refusalReason(profile));
     }
 
     /**
@@ -108,7 +200,9 @@ public final class AccessRules {
      * @return allowed, or denied as unregistered or as missing the grant
      */
     public static AccessDecision flagWriteSomewhere(AccessProfile profile, Responsibility responsibility) {
-        if (isAdministrator(profile) || permitsOnAnyEnvironment(profile, responsibility)) {
+        boolean throughTeam = profile.registered() && profile.teamAssignments().stream()
+                .anyMatch(team -> covers(team.grants(), responsibility));
+        if (isAdministrator(profile) || permitsOnAnyEnvironment(profile, responsibility) || throughTeam) {
             return AccessDecision.allow();
         }
         return AccessDecision.deny(refusalReason(profile));
@@ -129,7 +223,10 @@ public final class AccessRules {
     }
 
     private static boolean covers(AccessProfile.AssignedRole assigned, Responsibility needed) {
-        return assigned.grants().stream()
-                .anyMatch(grant -> grant == needed || grant.implies().contains(needed));
+        return covers(assigned.grants(), needed);
+    }
+
+    private static boolean covers(java.util.Set<Responsibility> grants, Responsibility needed) {
+        return grants.stream().anyMatch(grant -> grant == needed || grant.implies().contains(needed));
     }
 }

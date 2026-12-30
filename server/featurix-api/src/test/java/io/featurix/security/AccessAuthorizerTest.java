@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 import io.featurix.core.access.AccessDecision;
+import io.featurix.core.access.AccessProfile;
 import io.featurix.core.access.DenialReason;
 import io.featurix.core.role.Responsibility;
 import io.featurix.core.role.RoleRules;
@@ -161,6 +162,24 @@ class AccessAuthorizerTest {
         assertTrue(defaults().flagWrite(token, Responsibility.EDIT_FLAG, DEV).block().allowed());
         assertDenied(defaults().flagWrite(token, Responsibility.MANAGE_FLAG, TEST).block(),
                 DenialReason.MISSING_GRANT);
+    }
+
+    @Test
+    void teamRowsAreSplitFromDirectRowsByTheirWorkspace() {
+        UUID user = UUID.randomUUID();
+        UUID workspace = UUID.randomUUID();
+        when(repository.findAccessRows("t-1")).thenReturn(Flux.just(
+                new AccessRow(user, null, null, null),
+                new AccessRow(user, DEVELOPER, DEV, "Edit-Flag", workspace)));
+        Jwt token = jwt("oid", "t-1");
+
+        // direct rights: none; team right: Edit-Flag on Dev through the workspace only
+        assertDenied(defaults().flagWrite(token, Responsibility.EDIT_FLAG, DEV).block(), DenialReason.MISSING_GRANT);
+        AccessProfile profile = defaults().profile(token).block();
+        assertTrue(profile.registered());
+        assertTrue(profile.assignments().isEmpty());
+        assertEquals(1, profile.teamAssignments().size());
+        assertEquals(workspace, profile.teamAssignments().getFirst().workspaceId());
     }
 
     @Test

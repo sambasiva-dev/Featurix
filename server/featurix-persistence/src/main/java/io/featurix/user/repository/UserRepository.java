@@ -52,17 +52,24 @@ public interface UserRepository extends ReactiveCrudRepository<UserEntity, UUID>
     Flux<UserAssignmentRow> findJoinedById(UUID userId);
 
     /**
-     * Finds what one identity may do: its user row, assignments and the grants of the assigned roles on the assigned
+     * Finds what one identity may do: its user row, direct assignments and the assignments it holds through workspace
+     * teams (rows carrying a workspace id), with the grants of the assigned roles on the assigned
      * environments. The identity is compared exactly, including letter case. An unknown identity returns no row.
      *
      * @param identity the token claim value, passed through unchanged
      * @return access rows, empty when no user has exactly that identity
      */
     @Query("""
-            SELECT u.id AS user_id, a.role_id, a.environment_id, g.responsibility
+            SELECT u.id AS user_id, a.role_id, a.environment_id, g.responsibility, NULL::uuid AS workspace_id
             FROM users u
             LEFT JOIN user_role_assignments a ON a.user_id = u.id
             LEFT JOIN role_grants g ON g.role_id = a.role_id AND g.environment_id = a.environment_id
+            WHERE u.identity = :identity
+            UNION ALL
+            SELECT u.id AS user_id, t.role_id, t.environment_id, g.responsibility, t.workspace_id
+            FROM users u
+            JOIN workspace_team_assignments t ON t.user_id = u.id
+            LEFT JOIN role_grants g ON g.role_id = t.role_id AND g.environment_id = t.environment_id
             WHERE u.identity = :identity
             """)
     Flux<AccessRow> findAccessRows(String identity);
@@ -76,6 +83,16 @@ public interface UserRepository extends ReactiveCrudRepository<UserEntity, UUID>
      */
     @Query("SELECT * FROM users WHERE id = :id FOR NO KEY UPDATE")
     Mono<UserEntity> lockById(UUID id);
+
+    /**
+     * Locks one user row in {@code FOR KEY SHARE} mode until the surrounding transaction ends. A team writer takes it
+     * so a concurrent delete of the user waits, without blocking the user's own writers.
+     *
+     * @param id user identifier
+     * @return the locked row, empty when the user does not exist
+     */
+    @Query("SELECT * FROM users WHERE id = :id FOR KEY SHARE")
+    Mono<UserEntity> lockSharedById(UUID id);
 
     /**
      * Deletes the user row in one statement. Its assignments go with it through the foreign key cascade.
