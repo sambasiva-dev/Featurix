@@ -24,6 +24,7 @@ import io.featurix.core.role.ConcurrentRoleUpdateException;
 import io.featurix.core.role.DuplicateRoleNameException;
 import io.featurix.core.role.RoleNotFoundException;
 import io.featurix.core.role.UnknownResponsibilityException;
+import io.featurix.core.team.AdminNotAssignableToTeamException;
 import io.featurix.core.user.DuplicateUserIdentityException;
 import io.featurix.core.user.UserNotFoundException;
 import io.featurix.core.workflow.ConcurrentWorkflowUpdateException;
@@ -281,6 +282,19 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> handleDuplicateUserIdentity(DuplicateUserIdentityException exception,
             ServerWebExchange exchange) {
         return problemResponse(ProblemFactory.identityConflict(exchange));
+    }
+
+    /**
+     * Maps the Admin role assigned through a workspace team to a 409 problem.
+     *
+     * @param exception the refused assignment
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(AdminNotAssignableToTeamException.class)
+    public ResponseEntity<ProblemDetail> handleAdminNotAssignableToTeam(AdminNotAssignableToTeamException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.adminNotAssignableToTeam(exchange));
     }
 
     /**

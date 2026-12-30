@@ -247,6 +247,17 @@ public final class ProblemFactory {
     }
 
     /**
+     * Creates a 409 problem for the Admin role assigned through a workspace team.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail adminNotAssignableToTeam(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "admin-not-assignable-to-team", "Admin not assignable to a team",
+                "The Admin role is organization-wide and cannot be assigned through a workspace team.", null);
+    }
+
+    /**
      * Creates a 409 problem for an update that kept losing to concurrent changes and may be retried.
      *
      * @param exchange current exchange providing the request instance path
