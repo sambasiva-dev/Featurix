@@ -1,5 +1,11 @@
 # Spec Delta
 
+## REMOVED Requirements
+
+### Requirement: Any valid token may read; writes need a stored grant
+**Reason**: Its statement that workspace writes need only a valid token, and its scenario "Workspace writes still need only a valid token", are no longer true: workspace writes now need an administrator or `Manage-Workspace`.
+**Migration**: See "Any valid token may read; every write needs a stored grant" and "Workspace writes need an administrator or Manage-Workspace" in this capability. Reads are unchanged, except that a team can be read only by an administrator or a `Manage-Workspace` holder.
+
 ## ADDED Requirements
 
 ### Requirement: Workspace writes need an administrator or Manage-Workspace
@@ -40,9 +46,7 @@ POST and DELETE on `/api/v1/workspaces` and `/api/v1/workspaces/{workspaceId}` S
 - **WHEN** the client sends `POST /api/v1/workspaces` with a valid body
 - **THEN** the response is 403
 
-## MODIFIED Requirements
-
-### Requirement: Any valid token may read; writes need a stored grant
+### Requirement: Any valid token may read; every write needs a stored grant
 A valid token, with or without any role, SHALL be allowed every GET under `/api/v1/**` except `/api/v1/users/**` and `/api/v1/workspaces/{workspaceId}/team`, including the feature flags of any workspace, whether issued to a user or through the client-credentials flow. Reading users needs what "Reading users needs an administrator or Manage-Workspace" states, and reading a team needs what "Team access rules" in `workspace-teams` states. Writes to workspaces, feature flags, environments, workflows, users, assignments, roles, role grants, and teams SHALL need what the requirements that govern those writes state, else 403.
 
 #### Scenario: Token without roles reads and writes other resources
@@ -72,6 +76,8 @@ A valid token, with or without any role, SHALL be allowed every GET under `/api/
 #### Scenario: Stored roles do not affect access
 - **WHEN** the caller's token does not carry the bootstrap role value and matches no user, even though a stored role named `Admin` exists, and the caller sends `POST /api/v1/roles`
 - **THEN** the response is 403
+
+## MODIFIED Requirements
 
 ### Requirement: Feature flag writes need a stored grant
 A feature flag write SHALL be allowed to an administrator, or to a registered user who holds the responsibility on the flag's environment: `Manage-Flag` to create, `Edit-Flag` to update (`Manage-Flag` implies it). The responsibility SHALL be held either directly, through an assignment of a role that holds it on that environment, or through the team of the workspace that owns the flag (the `workspaceId` of the request on create, the flag's stored owning workspace on update), through an assignment in that team on that environment; the two sources are combined as a union. On create the environment is the request's `environmentId`; on update it is the flag's stored environment. A grant held through the team of a workspace that does not own the flag, including a workspace the flag is only shared with, SHALL NOT count. Any other caller SHALL get 403, before validation or lookup, even when the flag, workspace, or environment does not exist. A caller who holds the responsibility directly SHALL NOT be refused for the `workspaceId` of the request: its faults are reported as 400 as before.

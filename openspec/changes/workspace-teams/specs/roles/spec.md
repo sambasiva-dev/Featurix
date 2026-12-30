@@ -1,8 +1,14 @@
 # Spec Delta
 
-## MODIFIED Requirements
+## REMOVED Requirements
 
 ### Requirement: Role API requires a valid token and role writes require an administrator
+**Reason**: Its statement that stored roles "SHALL NOT restrict workspace writes", and its scenario "Roles do not restrict other APIs", are no longer true: stored roles now decide workspace writes through `Manage-Workspace`.
+**Migration**: See "Role API requires a valid token, role writes require an administrator, and stored roles decide other writes" below. Role write rules are unchanged; only the workspace sentence and its scenarios change.
+
+## ADDED Requirements
+
+### Requirement: Role API requires a valid token, role writes require an administrator, and stored roles decide other writes
 The Role API SHALL require a valid JWT bearer token on every request, as defined by the `api-authentication` capability. GET on roles and responsibilities SHALL need only a valid token. POST, PUT, and DELETE under `/api/v1/roles/**`, including grants, SHALL require an administrator as defined by `api-authentication`, else 403. Stored roles decide feature flag, environment, workflow, and workspace writes through user assignments, and feature flag writes and workspace edits also through team assignments, as defined by `api-authentication` and `workspace-teams`: `Manage-Workspace` decides workspace writes, and no role restricts a read other than of users and teams.
 
 #### Scenario: Read with a valid token succeeds

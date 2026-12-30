@@ -1,11 +1,12 @@
 # Spec Delta
 
-## RENAMED Requirements
+## REMOVED Requirements
 
-- FROM: `### Requirement: Workspace API requires a valid token`
-- TO: `### Requirement: Workspace API requires a valid token and writes need Manage-Workspace`
+### Requirement: Workspace API requires a valid token
+**Reason**: Its statement that any valid token may write workspaces, and its scenario "Write with a valid token succeeds", are no longer true: workspace writes now need an administrator or `Manage-Workspace`.
+**Migration**: See "Workspace API requires a valid token and writes need Manage-Workspace" below and "Workspace writes need an administrator or Manage-Workspace" in `api-authentication`. Callers that write workspaces need a stored `Manage-Workspace` grant, the `Admin` role, or the bootstrap token.
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Workspace API requires a valid token and writes need Manage-Workspace
 The Workspace API SHALL require a valid JWT bearer token on every request, as defined by the `api-authentication` capability. Any valid token SHALL be allowed to read workspaces; no role is required. A create or a delete SHALL be allowed only to an administrator, or to a registered user who holds `Manage-Workspace` directly on at least one environment. An update SHALL be allowed to the same callers and also to a registered user who holds `Manage-Workspace` through the team of the workspace being updated, as defined by "Workspace writes need an administrator or Manage-Workspace" in `api-authentication`. Any other caller SHALL get 403 `application/problem+json` and nothing SHALL change. The 403 SHALL precede every validation, lookup, and precondition outcome of this capability.
@@ -66,6 +67,8 @@ The Workspace API SHALL require a valid JWT bearer token on every request, as de
 #### Scenario: Wrong-tenant token is rejected
 - **WHEN** a client lists workspaces with a token whose `tid` differs from the configured tenant id
 - **THEN** the response is 401
+
+## MODIFIED Requirements
 
 ### Requirement: Delete a workspace
 The system SHALL delete a workspace on `DELETE /api/v1/workspaces/{workspaceId}` with a 204 empty response, deleting no workflow, or return 404 if it does not exist. Deleting a workspace SHALL also delete its team and every assignment in it, and SHALL delete no user, role, or environment. As for update, a malformed `If-Match` (not a quoted decimal) SHALL return 412 even when the workspace is unknown. A workspace that owns a feature flag, or has a feature flag shared with it, SHALL NOT be deleted: the response SHALL be 409 `application/problem+json` whose `detail` names every such feature flag as `NAME (Environment)`, its stored name and its environment's current name, and states that the workspace is in use, and nothing SHALL change, including the team. A team that holds assignments SHALL NOT by itself refuse a delete. When the refused delete's names query finds no blocking feature flag, because the blocker was removed between the refusal and the read, the service SHALL retry the delete up to 10 times; if every attempt is refused and its names query finds no blocking feature flag, the response SHALL be 409 with `title` `Concurrent update conflict`, whose `detail` names no feature flag, and the workspace SHALL NOT be deleted. When a delete has several faults, only the first in this order SHALL be reported: caller not allowed to delete (403), malformed `If-Match` (412), unknown workspace (404), stale `If-Match` (412), Global (409), workspace in use by feature flags (409).
