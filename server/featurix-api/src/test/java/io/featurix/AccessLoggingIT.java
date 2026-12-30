@@ -88,4 +88,29 @@ class AccessLoggingIT extends AbstractAccessIT {
         assertTrue(lines.get(0).contains("reason=missing grant"), lines.get(0));
         assertFalse(lines.get(0).contains("bare-secret-identity"), lines.get(0));
     }
+
+    @Test
+    @DisplayName("WST-D-18 workspace and team denials log user not registered or missing grant, never not an administrator")
+    void workspaceDenials() {
+        String developer = holder("dev-log-secret", "Developer", environments().get("Dev"), "Manage-Flag");
+        appender.list.clear();
+        String team = "/api/v1/workspaces/" + randomId() + "/team/assignments/" + randomId() + "/" + randomId()
+                + "/environments/" + randomId();
+
+        assertEquals(403, postAs(nouser(), "/api/v1/workspaces", "{}").status());
+        assertEquals(403, postAs(cc(), "/api/v1/workspaces", "{}").status());
+        assertEquals(403, putAs(developer, team, null).status());
+        assertEquals(403, putAs(developer, "/api/v1/workspaces/" + randomId(), "{}").status());
+
+        List<String> lines = warnings();
+        assertEquals(4, lines.size(), lines.toString());
+        assertTrue(lines.get(0).contains("reason=user not registered"), lines.get(0));
+        assertTrue(lines.get(1).contains("reason=user not registered"), lines.get(1));
+        assertTrue(lines.get(2).contains("reason=missing grant"), lines.get(2));
+        assertTrue(lines.get(3).contains("reason=missing grant"), lines.get(3));
+        for (String line : lines) {
+            assertFalse(line.contains("not an administrator"), line);
+            assertFalse(line.contains("dev-log-secret"), line);
+        }
+    }
 }

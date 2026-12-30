@@ -1,3 +1,5 @@
+> **Correction after archive:** the rule changed so that workspace create, edit, delete and every team write need an administrator or a direct Manage-Workspace; a team grants flag rights only. Journey WST-E2E-03 below is rewritten; other journeys are unchanged.
+
 # End-to-End Test Plan
 
 Proposal Artifact Plan marks `e2e-test` **Include** (auth/RBAC and a breaking public REST contract). The suite is `tests/e2e/workspace-teams.spec.ts` (Playwright, API-only through the `request` fixture; no browser) with helpers in `tests/e2e/support/teams.ts`. **Status: authored, not run.** Nothing in this document is a measured result. It is verified only when the exit criteria in section 3 are met against a deployed stack.
@@ -22,12 +24,12 @@ Existing specs were already updated for the breaking change (workspace writes wi
 - **Test:** `workspace-teams.spec.ts` :: `WST-E2E-02 a team add refuses unknown parents with 404, bad identifiers with 400 and Admin with 409, in that order`
 - **Covers:** WST-TEM-08, 09, 12, 13, 14, 15, 20 (partly), 21, 22, 23, 49, 50, WST-D-09. The 409 detail is asserted loosely (contains `Admin` and `team`), because `test-plan.md` section 14 leaves the exact wording open.
 
-### Journey: WST-E2E-03 Team-only manager: own team and own workspace only
+### Journey: WST-E2E-03 A team-held Manage-Workspace grants nothing (corrected after archive)
 - **GIVEN** two workspaces and a user assigned Manager@Dev through the first workspace's team, with no direct assignment
 - **WHEN** it assigns through its own team and the other team, reads its own team, edits both workspaces, deletes its own, creates a workspace, and creates a role
-- **THEN** own-team write 200 (body lists the team); other-team write, own-team read, other-workspace edit, own delete, workspace create and role create are 403 `application/problem+json` for their own paths; own edit is 200; the other team, the other workspace `ETag` and the workspace list are unchanged
-- **Test:** `workspace-teams.spec.ts` :: `WST-E2E-03 a manager holding Manage-Workspace only through one workspace team writes and edits only that workspace`
-- **Covers:** WST-TEM-24, 34, 35, WST-WSP-06, WST-AUT-04, WST-D-14, WST-D-16 (workspace, role subset)
+- **THEN** every one of those is a 403 `application/problem+json` for its own path: a team manages feature flags only, so a team-held Manage-Workspace allows no workspace write and no team write; both teams and both workspaces are unchanged and no workspace was added
+- **Test:** `workspace-teams.spec.ts` :: `WST-E2E-03 Manage-Workspace held only through a workspace team grants nothing: a team manages flags only`
+- **Covers:** WST-TEM-24, WST-AUT-04, WST-D-14, WST-D-16 (workspace, role subset). WST-TEM-34, 35 and WST-WSP-06 (team-scoped edit) no longer apply.
 
 ### Journey: WST-E2E-04 Direct manager creates, reads, fills and deletes a workspace
 - **GIVEN** a user assigned Manager@Dev directly and a registered member

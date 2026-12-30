@@ -77,4 +77,20 @@ class WorkspaceWriteAuthorizationIT extends TeamFixtures {
         assertEquals(200, getAs(nouser(), WORKSPACES).status());
         assertEquals(200, getAs(cc(), WORKSPACES + "/" + p).status());
     }
+
+    @Test
+    @DisplayName("WST-D-19 and 20 stage 1 answers for a malformed workspace id are kept: 400 for bootstrap on PUT, DELETE, GET")
+    void malformedIdStatusIsRecordedAndKept() {
+        String path = WORKSPACES + "/not-a-uuid";
+
+        int put = putAs(bootstrap(), path, body("Anything team")).status();
+        int delete = deleteAs(bootstrap(), path).status();
+        int get = getAs(bootstrap(), path).status();
+
+        // recorded from stage 1 behaviour (a malformed path variable is a 400 problem); the gate must not change it
+        assertEquals(400, put);
+        assertEquals(400, delete);
+        assertEquals(400, get);
+        assertForbidden(putAs(nouser(), path, "{}"), path);
+    }
 }

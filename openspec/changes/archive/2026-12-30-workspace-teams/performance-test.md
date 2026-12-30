@@ -1,3 +1,5 @@
+> **Correction after archive:** a team-held Manage-Workspace no longer edits a workspace or writes a team (those need a direct Manage-Workspace or an administrator). The scenarios `workspace_edit_team`, `team_put`, `team_delete` and `denied_team_read` below, which use a team-only Manager, are stale and the profile has not been run; they are deferred to a future requirement with the rest of the k6 work.
+
 # Performance & Load Plan
 
 Change: `workspace-teams`. Scripts: `tests/performance/workspace-teams.js` (new), helper `tests/performance/support/workspace-teams.js` (new). It reuses `support/auth.js` and `support/feature-flags.js` and follows the stage 1 `access-control.js` layout. No existing script was edited.

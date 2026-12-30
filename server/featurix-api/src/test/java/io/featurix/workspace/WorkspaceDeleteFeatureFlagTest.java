@@ -289,6 +289,22 @@ class WorkspaceDeleteFeatureFlagTest {
         verifyNoInteractions(featureFlagService);
     }
 
+    @Test
+    @org.junit.jupiter.api.DisplayName("WST-D-23 a violation of the team foreign key is not recognised as a flag in use")
+    void teamForeignKeyIsNotAFlagInUse() {
+        DataIntegrityViolationException team = foreignKeyViolation("fk_workspace_team_assignments_workspace");
+        assertEquals(false, FeatureFlagWorkspaceForeignKey.isViolatedBy(team));
+        when(workspaceRepository.removeById(WORKSPACE_ID)).thenReturn(Mono.error(team));
+
+        EntityExchangeResult<byte[]> result = client.delete().uri(WORKSPACE_PATH).exchange().expectBody()
+                .returnResult();
+
+        assertNotEquals(204, result.getStatus().value());
+        assertNotEquals(409, result.getStatus().value());
+        verify(workspaceRepository, times(1)).removeById(WORKSPACE_ID);
+        verifyNoInteractions(featureFlagService);
+    }
+
     private static DataIntegrityViolationException foreignKeyViolation(String constraint) {
         String message = "update or delete on table \"workspaces\" violates foreign key constraint \""
                 + constraint + "\"";
