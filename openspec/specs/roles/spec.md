@@ -459,8 +459,8 @@ Every role API error SHALL be `application/problem+json` containing `title`, `st
 - **WHEN** a client retrieves an unknown role
 - **THEN** the response has `status` `404`, `instance` equal to the request path, no `stackTrace` or `trace` properties, and a `detail` free of exception class names
 
-### Requirement: Role API requires a valid token and role writes require an administrator
-The Role API SHALL require a valid JWT bearer token on every request, as defined by the `api-authentication` capability. GET on roles and responsibilities SHALL need only a valid token. POST, PUT, and DELETE under `/api/v1/roles/**`, including grants, SHALL require an administrator as defined by `api-authentication`, else 403. Stored roles decide feature flag, environment, and workflow writes through user assignments; they SHALL NOT restrict workspace writes.
+### Requirement: Role API requires a valid token, role writes require an administrator, and stored roles decide other writes
+The Role API SHALL require a valid JWT bearer token on every request, as defined by the `api-authentication` capability. GET on roles and responsibilities SHALL need only a valid token. POST, PUT, and DELETE under `/api/v1/roles/**`, including grants, SHALL require an administrator as defined by `api-authentication`, else 403. Stored roles decide feature flag, environment, workflow, and workspace writes through user assignments, and feature flag writes and workspace edits also through team assignments, as defined by `api-authentication` and `workspace-teams`: `Manage-Workspace` decides workspace writes, and no role restricts a read other than of users and teams.
 
 #### Scenario: Read with a valid token succeeds
 - **WHEN** a client lists roles with a valid token that has no roles
@@ -486,9 +486,20 @@ The Role API SHALL require a valid JWT bearer token on every request, as defined
 - **WHEN** a client creates a valid role without an `Authorization` header
 - **THEN** the response is 401 `application/problem+json` and no role is created
 
-#### Scenario: Roles do not restrict other APIs
-- **WHEN** a client holding a valid token that is not the bootstrap token, and matching a user assigned only `Developer` on `Dev`, lists feature flags and creates a valid workspace
-- **THEN** the responses are 200 and 201, not 401 or 403; reads and workspace writes need only a valid token, while the same user's environment delete gets 403
+#### Scenario: Roles restrict workspace writes but not reads
+- **GIVEN** a valid token that is not the bootstrap token and matches a user assigned only `Developer` on `Dev`
+- **WHEN** the client lists feature flags and creates a valid workspace
+- **THEN** the responses are 200 and 403, and no workspace is created; the same user's environment delete also gets 403
+
+#### Scenario: Manage-Workspace in a stored role allows workspace writes
+- **GIVEN** a valid token that matches a user assigned `Manager` on `Dev`, which holds `Manage-Workspace`
+- **WHEN** the client creates a valid workspace
+- **THEN** the response is 201
+
+#### Scenario: Removing Manage-Workspace from a role removes the workspace write
+- **GIVEN** a user is assigned `Manager` on `Dev` and an administrator removes `Manage-Workspace` on `Dev` from `Manager`
+- **WHEN** the user's client creates a valid workspace
+- **THEN** the response is 403 and no workspace is created
 
 #### Scenario: Deleting an environment without a token is rejected
 - **WHEN** a client deletes an unused environment without an `Authorization` header
