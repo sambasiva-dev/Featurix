@@ -16,9 +16,9 @@ class EnvironmentAnonymousAccessIT extends AbstractSecurityIT {
     private static final String BODY = "{\"name\":\"NoAuth\",\"description\":\"No credentials\"}";
 
     @Test
-    @DisplayName("I-51 environments: write with a valid token succeeds")
+    @DisplayName("I-51 environments: write with an administrator token succeeds")
     void writeWithValidTokenReturns201() {
-        Reply created = postAs(tokens.noRoles(), PATH, BODY);
+        Reply created = postAs(tokens.admin(), PATH, BODY);
 
         assertEquals(201, created.status(), created.text());
         assertEquals("NoAuth", created.json().path("name").asString());

@@ -184,7 +184,7 @@ class AccessAuthorizerTest {
         UUID user = UUID.randomUUID();
         when(repository.findAccessRows("u-1")).thenReturn(Flux.just(new AccessRow(user, DEVELOPER, DEV, "Bogus")));
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        org.junit.jupiter.api.Assertions.assertThrows(AccessCheckFailedException.class,
                 () -> defaults().userRead(jwt("oid", "u-1")).block());
     }
 }

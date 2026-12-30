@@ -82,6 +82,9 @@ abstract class AbstractUserIT extends AbstractRoleIT {
     /** Inserts the protected Admin role with its fixed identifier; the harness truncates the seeded roles away. */
     protected String insertAdminRole() {
         String id = io.featurix.core.role.RoleRules.ADMIN_ID.toString();
+        if (scalar("SELECT count(*) FROM roles WHERE id = '" + id + "'") > 0) {
+            return id;
+        }
         execute("INSERT INTO roles (id, name, description, version, created_at, updated_at) VALUES ('" + id
                 + "', 'Admin', 'Full access', 1, now(), now())");
         return id;

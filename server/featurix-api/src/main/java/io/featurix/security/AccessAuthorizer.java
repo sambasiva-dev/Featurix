@@ -108,7 +108,9 @@ public class AccessAuthorizer {
      * @return the profile; never empty
      */
     public Mono<AccessProfile> loadProfile(String identity) {
-        return userRepository.findAccessRows(identity).collectList().map(AccessAuthorizer::toProfile);
+        return userRepository.findAccessRows(identity).collectList().map(AccessAuthorizer::toProfile)
+                .onErrorMap(failure -> !(failure instanceof AccessCheckFailedException),
+                        AccessCheckFailedException::new);
     }
 
     private Mono<AccessDecision> decide(Jwt token, java.util.function.Function<AccessProfile, AccessDecision> rule) {

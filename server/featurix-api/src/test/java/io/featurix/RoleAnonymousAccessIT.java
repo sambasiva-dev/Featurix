@@ -43,20 +43,16 @@ class RoleAnonymousAccessIT extends AbstractSecurityIT {
     }
 
     @Test
-    @DisplayName("I-75 roles: a stored role without Manage-Flag does not restrict a non-admin token")
-    void roleWithoutManageFlagCanDeleteAnUnusedEnvironmentWithANonAdminToken() {
+    @DisplayName("I-75 roles: a stored role does not make a non-admin token an administrator")
+    void roleWithoutManageFlagCannotDeleteAnEnvironmentWithANonAdminToken() {
         Map<String, String> environments = fourEnvironments();
         Response reader = createRole("Reader", "Only default views");
         assertEquals(16, reader.body().path("grants").size());
 
         Reply deleted = deleteAs(tokens.reader(), PATH + "/" + environments.get("Dev"));
 
-        assertEquals(204, deleted.status(), deleted.text());
-        assertEquals(404, get(PATH + "/" + environments.get("Dev")).status());
-        Response after = getRole(reader.id());
-        assertEquals(200, after.status());
-        assertEquals(12, after.body().path("grants").size());
-        assertEquals(0, scalar("SELECT count(*) FROM role_grants WHERE environment_id = '"
-                + environments.get("Dev") + "'"));
+        assertForbidden(deleted, PATH + "/" + environments.get("Dev"));
+        assertEquals(200, get(PATH + "/" + environments.get("Dev")).status());
+        assertEquals(16, getRole(reader.id()).body().path("grants").size());
     }
 }

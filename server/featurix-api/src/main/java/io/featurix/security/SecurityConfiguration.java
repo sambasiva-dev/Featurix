@@ -36,30 +36,33 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableWebFluxSecurity
 public class SecurityConfiguration {
 
-    /** Authority that role writes require, taken from the {@code roles} claim value of the same text. */
-    public static final String ADMIN_AUTHORITY = "featurix-admin";
-
     /** Allowed clock difference on {@code exp} and {@code nbf}. */
     static final Duration CLOCK_SKEW = Duration.ofSeconds(60);
 
     private static final String HEALTH = "/actuator/health";
     private static final String ROLES = "/api/v1/roles/**";
+    private static final String USERS = "/api/v1/users/**";
+    private static final String ENVIRONMENTS = "/api/v1/environments/**";
+    private static final String WORKFLOWS = "/api/v1/workflows/**";
     private static final String API = "/api/v1/**";
 
     /**
-     * Builds the filter chain. Rules are checked in order and the first match wins: health is open; role writes need
-     * {@value #ADMIN_AUTHORITY}; every other API route and every other exchange needs a valid token. CSRF, form
+     * Builds the filter chain. Rules are checked in order and the first match wins: health is open; writes on roles, users,
+     * environments and workflows need an administrator; user reads need an administrator or a workspace manager; every other API route and every other exchange needs a valid token. CSRF, form
      * login, HTTP Basic, sessions and the saved-request cache are off, and no CORS support is added.
      *
      * @param http security builder
      * @param decoder token decoder and validator
      * @param properties security settings
      * @param jsonMapper application JSON mapper, used to write 401 and 403 problem bodies
+     * @param administration manager that lets only administrators through
+     * @param userRead manager that lets administrators and workspace managers read users
      * @return the filter chain
      */
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, ReactiveJwtDecoder decoder,
-            SecurityProperties properties, JsonMapper jsonMapper) {
+            SecurityProperties properties, JsonMapper jsonMapper,
+            AdministrationAccessManager administration, UserReadAccessManager userRead) {
         ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(jsonMapper);
         ProblemAccessDeniedHandler accessDeniedHandler = new ProblemAccessDeniedHandler(jsonMapper);
         return http
@@ -71,9 +74,11 @@ public class SecurityConfiguration {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.GET, HEALTH).permitAll()
-                        .pathMatchers(HttpMethod.POST, ROLES).hasAuthority(ADMIN_AUTHORITY)
-                        .pathMatchers(HttpMethod.PUT, ROLES).hasAuthority(ADMIN_AUTHORITY)
-                        .pathMatchers(HttpMethod.DELETE, ROLES).hasAuthority(ADMIN_AUTHORITY)
+                        .pathMatchers(HttpMethod.POST, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
+                        .pathMatchers(HttpMethod.PUT, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
+                        .pathMatchers(HttpMethod.PATCH, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
+                        .pathMatchers(HttpMethod.DELETE, ROLES, USERS, ENVIRONMENTS, WORKFLOWS).access(administration)
+                        .pathMatchers(HttpMethod.GET, USERS).access(userRead)
                         .pathMatchers(API).authenticated()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer

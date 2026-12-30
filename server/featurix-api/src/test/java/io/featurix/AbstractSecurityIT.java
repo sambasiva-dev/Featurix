@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code Authorization} value the test names, or none.
  */
 @Tag("integration")
-abstract class AbstractSecurityIT extends AbstractRoleIT {
+abstract class AbstractSecurityIT extends AbstractUserIT {
 
     protected static final String PROBLEM_UNAUTHORIZED = "https://featurix.io/problems/unauthorized";
     protected static final String PROBLEM_FORBIDDEN = "https://featurix.io/problems/forbidden";
