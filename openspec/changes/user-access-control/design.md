@@ -36,12 +36,17 @@ Motivation, scope and the owner's decisions are in `proposal.md` and `interview.
   2. POST/PUT/DELETE on `/api/v1/roles/**`, `/api/v1/users/**`, `/api/v1/environments/**`, `/api/v1/workflows/**`: `AdministrationAccessManager`.
   3. GET on `/api/v1/users/**` (list, one user, a user's assignments): `UserReadAccessManager`. Bootstrap token, allow with no query; otherwise load the profile; unregistered, deny `USER_NOT_REGISTERED`; `mayReadUsers`, allow; else deny `MISSING_GRANT`. It runs in the chain, so a forbidden caller gets 403 for an unknown user id too (spec "Forbidden user read beats not-found"), and a client-credentials token with no matching user is always 403.
   4. `PUT /api/v1/features/{id}`: `FlagUpdateAccessManager`.
-  5. Everything else under `/api/v1/**`: authenticated only. This covers every other GET (roles, flags, environments, workflows, workspaces stay open to any valid token), workspace writes (still open, Q12), `DELETE /features/{id}` (405 as today) and `POST /api/v1/features`.
-- **The one exception: `POST /api/v1/features` is guarded in `FeatureFlagController`,** because the environment to check is in the body and a chain rule cannot read it without buffering the body. The controller takes `@RequestBody Mono<JsonNode>` and the caller's `Authentication`, and calls `AccessAuthorizer` before the service. With a `Mono` argument the body is decoded when subscribed, so the guard runs first. Order inside the guard: bootstrap or stored administrator, allow (decode errors then surface as the usual 400). Anyone else: decode the body; if it cannot be decoded, or `environmentId` is missing, null, malformed or not an environment the caller holds `Manage-Flag` on, the answer is 403. The decode error is never returned to a non-administrator. A denial throws a core `WriteForbiddenException(DenialReason)`, which `ApiExceptionHandler` maps to the same 403 problem and WARN line as the chain (it would otherwise reach the `Exception` handler as a 500).
-- **Rationale:** The chain keeps the "reject before binding" property that enable-jwt-auth chose over method security. Only a body-dependent rule has to leave it. Core rules are unit-testable with no mocks. The persistence query returns facts, core decides, so layering holds.
+  5. Everything else under `/api/v1/**`: authenticated only. This covers every other GET (roles, flags, environments, workflows, workspaces stay open to any valid token), workspace writes (still open, Q12), `DELETE /features/{id}` (405 as today) and `POST /api/v1/features`, which is authenticated by the chain and then guarded by the filter below.
+- **The one body-dependent rule: `POST /api/v1/features` is guarded by `FlagCreateGuardFilter` (Q27, Option B),** a `WebFilter` registered in the security chain after the authorization step (`addFilterAfter(..., SecurityWebFiltersOrder.AUTHORIZATION)`), matching only `POST /api/v1/features`. It runs after the 401 and before routing, so nothing is bound or decoded first. Order:
+  1. Bootstrap token or stored administrator (profile load): pass the request on **without reading the body**; the admin's body errors then surface as today's 400s from the codec and handlers.
+  2. Anyone else: if `Content-Type` is not `application/json`, deny. Otherwise buffer the body with `DataBufferUtils.join(body, 256 KB)`, the existing `spring.codec.max-in-memory-size`. A body over the limit is **denied 403** for a non-administrator (chosen: they never learn anything about the body, and the filter does not have to replay a half-read stream); an administrator is never buffered, so the existing codec path (413) is unchanged.
+  3. Parse leniently with the application `JsonMapper` into a tree and read `environmentId` only: it must be a text value that is a UUID. Anything undecodable (malformed JSON, empty body, no body, not an object), or `environmentId` missing, null, not a UUID, or an environment on which the caller does not hold `Manage-Flag`, is denied. An environment that does not exist needs no lookup: the caller holds no grant on it.
+  4. Allowed: replay the buffered bytes through a `ServerHttpRequestDecorator` whose `getBody()` returns them, so the controller keeps its plain `@RequestBody JsonNode` and is unchanged. Buffers are released on deny and on a failed parse; on allow the decoder releases them.
+  5. Denial reasons are the chain's: unregistered `USER_NOT_REGISTERED`, otherwise `MISSING_GRANT`. The filter stores the reason in the same exchange attribute and calls `ProblemAccessDeniedHandler.handle` itself, so the 403 problem and the WARN line are identical to the chain's. It does not throw, so no new exception type and no `ApiExceptionHandler` mapping exist: **`WriteForbiddenException` is dropped from the design.**
+- **Rationale:** The chain keeps the "reject before binding" property that enable-jwt-auth chose over method security; the filter extends it to the one rule that needs the body. The spike (see Spike results) showed the alternative, `@RequestBody Mono<JsonNode>` in the controller, still lets the codec reject a wrong `Content-Type` with 400 before the method runs, so a non-administrator would get 400 where the spec requires 403. Core rules are unit-testable with no mocks. The persistence query returns facts, core decides, so layering holds.
 - **Alternatives considered:**
   - *`@PreAuthorize`/method security:* runs after body and path binding, so a non-admin with a bad body gets 400 (enable-jwt-auth already rejected it).
-  - *A `WebFilter` that buffers and re-parses the body for `POST /features`:* parses twice, owns buffer release and decorator lifetime, hides body knowledge in a filter. Rejected for one route.
+  - *A controller guard with `@RequestBody Mono<JsonNode>` (the first design):* rejected by the spike: a `text/plain` body is answered 400 `unsupported-media-type` before the handler runs, in either form of the argument (Q27). *A buffering `WebFilter`* was first rejected for parsing twice and owning buffer release; it is now chosen because it is the only form that decides before the codec, and the cost is one route and a body parsed twice only for non-administrators.
   - *Authorize inside `FeatureFlagService`:* the controller has already bound and decoded; malformed JSON would answer 400 first.
   - *Default-deny for every unlisted write (`PATCH`, unknown paths):* would turn today's 404 and 405 for a valid token into 403 and break workspace writes. Instead a route-coverage test lists every write mapping and fails on an unclassified one (see Risks).
   - *An `Authorizer` interface with implementations per resource:* one caller, one implementation (role rule 6).
@@ -101,8 +106,14 @@ Motivation, scope and the owner's decisions are in `proposal.md` and `interview.
 - **Alternatives considered:** *A version column and ETag for users:* not in the specs; speculative. *Accept `If-Match` and ignore failures:* a header that appears to protect and does not.
 
 ### Decision: Denial reasons and logging
-- **Choice:** `FailureReason` replaces `MISSING_ADMIN_ROLE` with `NOT_AN_ADMINISTRATOR` ("not an administrator"), `USER_NOT_REGISTERED` ("user not registered") and `MISSING_GRANT` ("missing grant"); the closed set stays closed. Chain denials store the `DenialReason` in an exchange attribute that `ProblemAccessDeniedHandler` reads (exception types alone cannot carry it); the controller path logs the same line from the exception handler. Administration routes always log "not an administrator"; flag writes and user reads log "user not registered" or "missing grant". Each line has request id, method, path and reason; never the token, never the identity value (not PII, Q26; left out as a least-exposure choice, and a log line needs only the request id and reason).
+- **Choice:** `FailureReason` replaces `MISSING_ADMIN_ROLE` with `NOT_AN_ADMINISTRATOR` ("not an administrator"), `USER_NOT_REGISTERED` ("user not registered") and `MISSING_GRANT` ("missing grant"); the closed set stays closed. Chain denials store the `DenialReason` in an exchange attribute that `ProblemAccessDeniedHandler` reads (exception types alone cannot carry it); the create filter sets the same attribute and calls the same handler, so the line is identical. Administration routes always log "not an administrator"; flag writes and user reads log "user not registered" or "missing grant". Each line has request id, method, path and reason; never the token, never the identity value (not PII, Q26; left out as a least-exposure choice, and a log line needs only the request id and reason).
 - **Alternatives considered:** *A subclass of `AccessDeniedException` carrying the reason:* depends on how the authorization filter wraps manager results, unverified. *Logging the identity for supportability:* not forbidden (the identity is not PII), but it adds exposure for no gain; the request id already finds the request.
+
+### Decision: Every manager and the filter fail closed (Q27)
+- **Choice:** `AdministrationAccessManager`, `UserReadAccessManager`, `FlagUpdateAccessManager` and `FlagCreateGuardFilter` each end in an explicit decision: allow or deny with a `DenialReason`. Each pipeline finishes with `defaultIfEmpty(deny)` (for a manager, an explicit denied `AuthorizationDecision` with the reason attribute set), so an empty result can never reach the framework. A repository error (profile load, flag environment read) is not caught into an allow: it propagates, the request is answered 500 `application/problem+json` through `ProblemFactory.internalServerError` (no stack trace, WARN/ERROR line with request id, no token or identity), and the write is not performed. Failures inside the filter are handled the same way and its buffers are released.
+- **Rationale:** the spike showed a manager that returns `Mono.empty()` allows the request (200) and a manager error is an unhandled 500; for an authorization step an empty or failed lookup must mean "not allowed" or "cannot decide", never "allowed".
+- **Alternatives considered:** *Treat a lookup error as deny (403):* hides outages as permission problems and misleads clients that would stop retrying. *Rely on the framework default for empty:* it allows (spike). *A shared base class that enforces the default:* three managers and one filter; one small helper that applies `defaultIfEmpty` suffices.
+- **Test requirement:** each manager and the filter has a unit test where the collaborator returns empty (deny, reason set), one where it errors (error propagates, 5xx, no allow, controller and service not reached), and the route-coverage test asserts no guarded route can be allowed by an empty decision.
 
 ## Structure
 
@@ -112,11 +123,13 @@ flowchart TD
     Chain -->|"writes on roles, users, environments, workflows"| AdminMgr["AdministrationAccessManager"]
     Chain -->|"PUT features by id"| FlagMgr["FlagUpdateAccessManager"]
     Chain -->|"GET users"| UserMgr["UserReadAccessManager"]
-    Chain -->|"other reads, workspace writes, POST features"| Ctl["Controllers"]
+    Chain -->|"POST features"| CreateFilter["FlagCreateGuardFilter<br/>buffers body, 256 KB bound"]
+    Chain -->|"other reads, workspace writes"| Ctl["Controllers"]
+    CreateFilter -->|"allowed: body replayed"| Ctl
     AdminMgr --> Auth["AccessAuthorizer<br/>featurix-api security"]
     UserMgr --> Auth
     FlagMgr --> Auth
-    Ctl -->|"POST features only: guard before service"| Auth
+    CreateFilter --> Auth
     Auth -->|"bootstrap role in roles claim: allow, no query"| Allow([allowed])
     Auth -->|"identity claim, one statement"| Repo["UserRepository.findAccessRows<br/>featurix-persistence"]
     Auth -->|"flag update, stored environment"| FlagRepo["FeatureFlagRepository<br/>environment by id"]
@@ -125,15 +138,15 @@ flowchart TD
     Rules -->|"denied with reason"| Deny([403 problem, reason logged])
     Allow --> Svc["Services: validation, 404, write"]
     classDef newc stroke-dasharray:5 5,stroke:#888,fill:#fafafa;
-    class AdminMgr,UserMgr,FlagMgr,Auth,Repo,Rules newc;
+    class AdminMgr,UserMgr,FlagMgr,CreateFilter,Auth,Repo,Rules newc;
 ```
 
 Dashed boxes are NEW in this change (none is built yet); `SecurityWebFilterChain`, the controllers, services and `FeatureFlagRepository` exist and are modified.
 
 Module touch list:
-- **featurix-core:** `io.featurix.core.access` (`AccessProfile`, `AccessRules`, `AccessDecision`, `DenialReason`, `WriteForbiddenException`); `io.featurix.core.user` (`User`, `UserAssignment`, `UserRules`, `UserNotFoundException`, `DuplicateUserIdentityException`); `FeatureFlag` plus `UnknownFeatureFlagEnvironmentException` and `FeatureFlagEnvironmentChangeException`; `EnvironmentInUseException` carries flag names.
+- **featurix-core:** `io.featurix.core.access` (`AccessProfile`, `AccessRules`, `AccessDecision`, `DenialReason`); `io.featurix.core.user` (`User`, `UserAssignment`, `UserRules`, `UserNotFoundException`, `DuplicateUserIdentityException`); `FeatureFlag` plus `UnknownFeatureFlagEnvironmentException` and `FeatureFlagEnvironmentChangeException`; `EnvironmentInUseException` carries flag names.
 - **featurix-persistence:** the user and assignment entity, repository and writer; `FeatureFlagRepository` queries (environment filter, joins, name lists, environment by id); `FeatureFlagEnvironmentForeignKey`, `AssignmentForeignKey`; changelogs 006 and 007.
-- **featurix-api:** security package changes above; `UserController` and service; flag controller (POST guard, `Mono` body), service, DTOs and mapper; `EnvironmentService.delete`; `WorkspaceService` message text; `ApiExceptionHandler` mappings; `docs/api/featurix.openapi.yaml`.
+- **featurix-api:** security package changes above; `UserController` and service; `FlagCreateGuardFilter` (the flag controller keeps its `@RequestBody JsonNode`), flag service, DTOs and mapper; `EnvironmentService.delete`; `WorkspaceService` message text; `ApiExceptionHandler` mappings; `docs/api/featurix.openapi.yaml`.
 - **Layering check:** `featurix-api` calls core and persistence; persistence imports nothing from api; core imports nothing from Spring or persistence. `EnvironmentService` depends on `FeatureFlagService` and `WorkflowService`; `FeatureFlagService` does not depend on `EnvironmentService`, so there is no cycle.
 
 ## Data & Contracts
@@ -154,12 +167,12 @@ User body: `id`, `identity`, `assignments` (`role`, `environment`, each `{id, na
 
 - **Privilege escalation through the identity mapping:** a token whose identity claim a user can edit (a display name, an unverified email) could impersonate a registered administrator. -> Document that the claim must be immutable and unique per tenant (`oid`, `sub`); matching is exact, never fuzzy; the issuer, audience and tenant validators already bound the token source. The real IdP is still unconfirmed (config.yaml OPEN), so production stays blocked until the claim is chosen.
 - **Privilege escalation inside Featurix:** every administration write needs an administrator (chain rule 2), and role and grant edits are administration. A stored administrator can grant `Admin` to anyone: accepted, it is what administrator means. `Admin` on one environment is global administrator (accepted, Q21); an operator assigning it casually grants everything. -> The rule is explicit in the specs; the user body shows the assignment, so it is visible to those who may read users.
-- **A new write route left unguarded** (especially `POST /features`, which is outside the chain). -> A route-coverage test enumerates every write mapping and fails on one not classified as administrator-only, flag-update, flag-create (guarded), or workspace (open); a contract test per write route asserts 401 and 403.
+- **A new write route left unguarded** (especially `POST /features`, which relies on the filter, not a chain manager). -> A route-coverage test enumerates every write mapping and fails on one not classified as administrator-only, flag-update, flag-create (filter), or workspace (open); a contract test per write route asserts 401 and 403.
 - **Lock-out:** removing the last stored administrator, or deleting an environment that holds the only `Admin` assignments, leaves no stored admin. -> Bootstrap always works (Q7); it needs a token carrying the configured role, so the IdP must be able to issue one. If the bootstrap value or claim is misconfigured at the same time, nobody can administer: deploy checks in Migration Plan.
 - **Bootstrap is permanent break-glass:** anyone who can mint a token with the role value is a full administrator, and the default `featurix-admin` is public. -> The value is configuration; the IdP restricts who gets the app role; no audit trail exists yet (deferred, Q17), so use of it is only visible in request logs.
 - **Breaking flag contract:** old clients that omit `environmentId` get 400; writers of flags, environments and workflows get 403 until assigned. -> Documented in the OpenAPI file and the proposal; the dashboard and SDK are not built; test suites that send admin-style tokens must send the bootstrap token or an assigned user (proposal Impact).
 - **Existing data:** flags go to `Dev` although their real environment is unknown (provisional). -> Atomic migration, placement is reversible only by editing flags (environment is immutable by API), so confirm `Dev` is right for the deployed data before release (a deploy-time check; the placement itself is the spec's rule).
-- **Body-dependent guard behaviour:** `Mono<JsonNode>` must not change status codes for admins (415 as 400, empty body, malformed JSON). -> Contract tests for an admin and a non-admin on each failure kind (non-admin always 403); verify before relying on lazy decoding.
+- **Buffering filter on `POST /features`:** non-administrators' bodies are buffered (at most 256 KB) and parsed twice; a decorator or release mistake could leak buffers or deliver an empty body to the controller. An administrator's request is never buffered, so their error statuses are unchanged. -> Contract tests for an administrator and a non-administrator on each failure kind (valid, malformed JSON, `text/plain`, empty, no body, over 256 KB): the administrator keeps today's 400/413, the non-administrator always gets 403; a test that an allowed request reaches the controller with the identical body; a buffer-release check. Also verify that the principal is available to a filter placed after `AUTHORIZATION`.
 - **Identity disclosure (resolved by Q22):** user reads are limited to administrators and holders of `Manage-Workspace`, so client-credentials and other tokens get 403. Remaining exposure: every `Manage-Workspace` holder sees all identities. The identity is not PII (Q26) and the Manager reading is confirmed (Q24), so this is a deliberate access choice, not a privacy risk. -> The test is by grant, not role name, and an administrator who wants a narrower audience removes `Manage-Workspace` from the role.
 - **Extra query per guarded write and unmeasured latency.** -> Baseline in performance-test; the cache seam exists.
 - **Lock order reasoned, not measured.** -> Collision tests assert outcomes only; stated, not claimed as proof.
@@ -179,3 +192,22 @@ Rollback: revert the application image and run Liquibase rollback of 017, then 0
 Resolved by the owner and moved into Decisions: backfill precondition (Q19), assignment removal with an unknown role or environment (Q20), `Admin` scope (Q21, Q25), user-registry reads and the Manager reading (Q22, Q24), flag create/update environment choices (Q23), identity not PII (Q26).
 
 1. **Expected user count** (deferrable): decides whether the unpaged user list needs attention; nothing built depends on it.
+
+## Spike results
+
+Apply-phase spike for tasks 1.1 and 1.2, recorded in `interview.md` Q27. Spring Security 7.2.1, a throwaway test, since deleted. Observed:
+
+- **(a)** A denial reason stored as an exchange attribute by a `ReactiveAuthorizationManager` is readable in the access-denied handler (same exchange, `AccessDeniedException`). The reason-attribute approach holds.
+- **(b)** A missing token gives 401 from the entry point before any manager runs.
+- **(c)** A manager that returns `Mono.empty()` allows the request (200): fail-open. A manager that errors gives an unhandled 500. (Basis of the fail-closed decision.)
+- **Body binding:** `@RequestBody Mono<JsonNode>` runs the handler before decoding and leaves administrator outcomes for malformed JSON, empty body and no body unchanged (same status and problem type). A wrong `Content-Type` (`text/plain`) is rejected 400 `unsupported-media-type` before the controller method runs, in both forms, so a non-administrator would get 400, not 403. (Basis of Option B.)
+
+| Request | Plain `@RequestBody JsonNode` | `@RequestBody Mono<JsonNode>` |
+| :-- | :-- | :-- |
+| Valid JSON | Handler runs with the body (not a failure kind; not separately recorded) | Same |
+| Malformed JSON | 400 `malformed-request`; handler not run | 400 `malformed-request`; handler ran, body never delivered |
+| `text/plain` | 400 `unsupported-media-type`; handler not run | 400 `unsupported-media-type`; handler not run |
+| Empty body | 400 `validation-failed`; handler not run | 400 `validation-failed`; handler ran, body never delivered |
+| No body | 400 `malformed-request`; handler not run | 400 `malformed-request`; handler ran, body never delivered |
+
+Not covered by the spike, to verify when building: the principal is available to a filter placed after `AUTHORIZATION`; the 500 problem body for a manager or filter error; buffer release in the replay decorator.
