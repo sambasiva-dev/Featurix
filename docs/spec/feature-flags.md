@@ -58,6 +58,7 @@ Flag names are kept in capital letters, so `payments-api` and `PAYMENTS-API` are
 | BR-53 | Feature flags can be viewed by any signed-in caller. Defining and changing them is decided by stored roles on the flag's environment (BR-80). See BR-68 to BR-84 in `docs/spec/dashboard-access.md`. | enable-jwt-auth; amended by user-access-control |
 | BR-54 | A feature flag request that is badly formed, too large to accept, or contains details the platform does not recognise is refused as a whole, and nothing changes. | feature-flag-api |
 | BR-85 | A feature flag lives in exactly one existing environment, required when defining or changing it, and never changes afterwards. A missing or unreadable environment is refused as invalid, an unknown one as unknown, and naming a different one on a change is refused. Flags that existed before this change were placed in Dev. The flag shows its environment's identifier and current name, so a rename shows at once. | user-access-control |
+| BR-86 | A flag name is unique within one workspace and one environment; the same name may exist in other environments. A workspace sees each name once per environment, and sharing clashes only with a same-named flag in the same environment (see BR-39). | user-access-control |
 
 ## Open questions
 
