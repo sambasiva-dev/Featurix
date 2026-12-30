@@ -78,16 +78,6 @@ public interface FeatureFlagRepository extends ReactiveCrudRepository<FeatureFla
     Flux<FlagUsage> findUsageOfEnvironment(UUID environmentId);
 
     /**
-     * Reads only the environment of one flag, for the access check that decides an update before the flag is loaded.
-     * No rule lives here.
-     *
-     * @param id feature flag identifier
-     * @return the environment identifier, empty when no flag has the identifier
-     */
-    @Query("SELECT environment_id FROM feature_flags WHERE id = :id")
-    Mono<UUID> findEnvironmentIdById(UUID id);
-
-    /**
      * Reads where one flag lives, for the access check of an update: its environment and its owning workspace. Shares
      * are not read. No rule lives here.
      *

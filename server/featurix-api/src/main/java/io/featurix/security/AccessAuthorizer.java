@@ -15,6 +15,7 @@ import io.featurix.core.access.AccessProfile;
 import io.featurix.core.access.AccessRules;
 import io.featurix.core.role.Responsibility;
 import io.featurix.featureflag.repository.FeatureFlagRepository;
+import io.featurix.featureflag.repository.FlagPlacement;
 import io.featurix.user.entity.AccessRow;
 import io.featurix.user.repository.UserRepository;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -125,36 +126,15 @@ public class AccessAuthorizer {
     }
 
     /**
-     * Decides an update of one flag, whose environment is read only when the caller could be allowed at all: a
-     * bootstrap token and a stored administrator are allowed without reading the flag, a caller who holds no edit
-     * capable grant anywhere is refused without reading it, and only then is the flag's own environment read. A flag
-     * that does not exist, an identifier that is not a UUID and an environment the caller does not hold all deny.
+     * Reads where one flag lives, for the update guard. A failed read is an error, never an empty result.
      *
-     * @param token verified token
-     * @param flagId the flag identifier from the path, as text
-     * @return the decision; never empty
+     * @param flagId the flag identifier
+     * @return the placement, empty when no flag has the identifier
      */
-    public Mono<AccessDecision> flagUpdate(Jwt token, String flagId) {
-        if (isBootstrap(token)) {
-            return Mono.just(AccessDecision.allow());
-        }
-        return profile(token).flatMap(profile -> {
-            AccessDecision early = AccessRules.flagWriteSomewhere(profile, Responsibility.EDIT_FLAG);
-            if (!early.allowed() || AccessRules.isAdministrator(profile)) {
-                return Mono.just(early);
-            }
-            UUID id;
-            try {
-                id = UUID.fromString(flagId);
-            } catch (IllegalArgumentException exception) {
-                return Mono.just(AccessDecision.deny(DenialReason.MISSING_GRANT));
-            }
-            return featureFlagRepository.findEnvironmentIdById(id)
-                    .map(environmentId -> AccessRules.flagWrite(profile, Responsibility.EDIT_FLAG, environmentId))
-                    .defaultIfEmpty(AccessDecision.deny(DenialReason.MISSING_GRANT))
-                    .onErrorMap(failure -> !(failure instanceof AccessCheckFailedException),
-                            AccessCheckFailedException::new);
-        });
+    public Mono<FlagPlacement> placement(UUID flagId) {
+        return featureFlagRepository.findPlacementById(flagId)
+                .onErrorMap(failure -> !(failure instanceof AccessCheckFailedException),
+                        AccessCheckFailedException::new);
     }
 
     /**

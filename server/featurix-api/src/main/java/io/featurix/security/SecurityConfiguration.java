@@ -43,7 +43,6 @@ public class SecurityConfiguration {
     private static final String HEALTH = "/actuator/health";
     private static final String ROLES = "/api/v1/roles/**";
     private static final String USERS = "/api/v1/users/**";
-    private static final String FLAG = "/api/v1/features/{" + FlagUpdateAccessManager.FLAG_ID_VARIABLE + "}";
     private static final String WORKSPACES = "/api/v1/workspaces/**";
     private static final String WORKSPACE = "/api/v1/workspaces/{" + WorkspaceEditAccessManager.WORKSPACE_ID_VARIABLE + "}";
     private static final String TEAM = "/api/v1/workspaces/{" + WorkspaceEditAccessManager.WORKSPACE_ID_VARIABLE
@@ -63,7 +62,6 @@ public class SecurityConfiguration {
      * @param jsonMapper application JSON mapper, used to write 401 and 403 problem bodies
      * @param administration manager that lets only administrators through
      * @param userRead manager that lets administrators and workspace managers read users
-     * @param flagUpdate manager that decides a flag update by the flag's own environment
      * @param authorizer decides access from the token and the stored profile
      * @param workspaceWrite manager for creating and deleting workspaces
      * @param workspaceEdit manager for editing a workspace and writing its team
@@ -73,7 +71,7 @@ public class SecurityConfiguration {
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, ReactiveJwtDecoder decoder,
             SecurityProperties properties, JsonMapper jsonMapper,
             AdministrationAccessManager administration, UserReadAccessManager userRead,
-            FlagUpdateAccessManager flagUpdate, AccessAuthorizer authorizer,
+            AccessAuthorizer authorizer,
             WorkspaceWriteAccessManager workspaceWrite, WorkspaceEditAccessManager workspaceEdit) {
         ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(jsonMapper);
         ProblemAccessDeniedHandler accessDeniedHandler = new ProblemAccessDeniedHandler(jsonMapper);
@@ -85,6 +83,8 @@ public class SecurityConfiguration {
                 .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .addFilterAfter(new FlagCreateGuardFilter(authorizer, jsonMapper, accessDeniedHandler),
+                        SecurityWebFiltersOrder.AUTHORIZATION)
+                .addFilterAfter(new FlagUpdateGuardFilter(authorizer, jsonMapper, accessDeniedHandler),
                         SecurityWebFiltersOrder.AUTHORIZATION)
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.GET, HEALTH).permitAll()
@@ -101,7 +101,6 @@ public class SecurityConfiguration {
                         .pathMatchers(HttpMethod.PUT, WORKSPACES).access(workspaceWrite)
                         .pathMatchers(HttpMethod.PATCH, WORKSPACES).access(workspaceWrite)
                         .pathMatchers(HttpMethod.DELETE, WORKSPACES).access(workspaceWrite)
-                        .pathMatchers(HttpMethod.PUT, FLAG).access(flagUpdate)
                         .pathMatchers(API).authenticated()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
