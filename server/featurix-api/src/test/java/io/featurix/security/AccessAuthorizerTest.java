@@ -165,6 +165,7 @@ class AccessAuthorizerTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("WST-U-10 team rows are split from direct rows by their workspace [WST-U-10]")
     void teamRowsAreSplitFromDirectRowsByTheirWorkspace() {
         UUID user = UUID.randomUUID();
         UUID workspace = UUID.randomUUID();
@@ -180,6 +181,22 @@ class AccessAuthorizerTest {
         assertTrue(profile.assignments().isEmpty());
         assertEquals(1, profile.teamAssignments().size());
         assertEquals(workspace, profile.teamAssignments().getFirst().workspaceId());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("WST-U-10 row order does not change the split, and a user with only team rows is registered")
+    void rowOrderDoesNotChangeTheSplit() {
+        UUID user = UUID.randomUUID();
+        UUID workspace = UUID.randomUUID();
+        when(repository.findAccessRows("t-2")).thenReturn(Flux.just(
+                new AccessRow(user, DEVELOPER, DEV, "Edit-Flag", workspace),
+                new AccessRow(user, null, null, null)));
+
+        AccessProfile profile = defaults().profile(jwt("oid", "t-2")).block();
+
+        assertTrue(profile.registered());
+        assertTrue(profile.assignments().isEmpty());
+        assertEquals(1, profile.teamAssignments().size());
     }
 
     @Test

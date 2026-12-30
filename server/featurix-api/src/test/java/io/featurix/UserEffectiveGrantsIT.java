@@ -43,7 +43,7 @@ class UserEffectiveGrantsIT extends AbstractUserIT {
     }
 
     @Test
-    @DisplayName("UAC-USR-46 deleting a role removes only its assignments")
+    @DisplayName("UAC-USR-46 deleting a role removes only its assignments [WST-USR-06]")
     void deletingARoleRemovesOnlyItsAssignments() {
         assign(user, tester, envs.get("Test"));
         assign(user, developer, envs.get("Dev"));
@@ -54,7 +54,7 @@ class UserEffectiveGrantsIT extends AbstractUserIT {
     }
 
     @Test
-    @DisplayName("UAC-USR-47 deleting an environment removes its assignments")
+    @DisplayName("UAC-USR-47 deleting an environment removes its assignments [WST-USR-08]")
     void deletingAnEnvironmentRemovesItsAssignments() {
         String extra = createEnvironment("Scratch");
         addGrant(developer, "Edit-Flag", extra);
@@ -69,7 +69,7 @@ class UserEffectiveGrantsIT extends AbstractUserIT {
     }
 
     @Test
-    @DisplayName("UAC-USR-49 renaming an environment shows the new name")
+    @DisplayName("UAC-USR-49 renaming an environment shows the new name [WST-USR-11]")
     void renamingAnEnvironmentShowsTheNewName() {
         assign(user, developer, envs.get("Dev"));
         String dev = envs.get("Dev");

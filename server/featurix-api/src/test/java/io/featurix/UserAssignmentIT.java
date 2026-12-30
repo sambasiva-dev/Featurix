@@ -217,7 +217,7 @@ class UserAssignmentIT extends AbstractUserIT {
     }
 
     @Test
-    @DisplayName("UAC-USR-17 delete a user that has assignments")
+    @DisplayName("UAC-USR-17 delete a user that has assignments [WST-USR-01]")
     void deleteAUserThatHasAssignments() {
         assign(user, developer, envs.get("Dev"));
 

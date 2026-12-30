@@ -55,7 +55,7 @@ class BootstrapAccessIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-70 and 71 view grants are not needed for reads, whatever a role holds")
+    @DisplayName("UAC-AUT-70 and 71 view grants are not needed for reads, whatever a role holds [WST-AUT-43]")
     void readsNeedNoGrant() {
         String dev = environments().get("Dev");
         String developer = holder("d-1", "Developer", dev, "Manage-Flag");

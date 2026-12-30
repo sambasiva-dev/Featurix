@@ -29,7 +29,7 @@ class WorkspaceTeamCleanupIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-TEM-41 and 42 deleting a role removes its team rows and nothing else")
+    @DisplayName("WST-TEM-41 and 42 deleting a role removes its team rows and nothing else [WST-USR-07]")
     void roleDelete() {
         tm(p, "dev-1", "Developer", dev, "Manage-Flag");
         tm(p, "dev-2", "Tester", dev, "Edit-Flag");
@@ -41,7 +41,7 @@ class WorkspaceTeamCleanupIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-TEM-43 deleting a user removes its team rows; the role stays")
+    @DisplayName("WST-TEM-43 deleting a user removes its team rows; the role stays [WST-USR-09]")
     void userDelete() {
         tm(p, "dev-1", "Developer", dev, "Manage-Flag");
 
@@ -90,7 +90,7 @@ class WorkspaceTeamCleanupIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-TEM-30 and 31 direct and team grants combine; a team-only user shows no assignments")
+    @DisplayName("WST-TEM-30 and 31 direct and team grants combine; a team-only user shows no assignments [WST-AUT-27]")
     void directAndTeamCombine() {
         String token = tm(p, "dev-1", "Developer", dev, "Manage-Flag");
         String user = userId("dev-1");

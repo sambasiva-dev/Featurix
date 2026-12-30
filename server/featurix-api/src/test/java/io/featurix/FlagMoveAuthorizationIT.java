@@ -36,7 +36,7 @@ class FlagMoveAuthorizationIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-FLG-01 to 04 a team-only editor updates in place and cannot move a flag in or out")
+    @DisplayName("WST-FLG-01 to 04 a team-only editor updates in place and cannot move a flag in or out [WST-AUT-25]")
     void ownerMoveIsClosed() {
         String token = tm(p, "ed-1", "Editor", dev, "Edit-Flag");
         String mine = flagIn(p, "payments-api");

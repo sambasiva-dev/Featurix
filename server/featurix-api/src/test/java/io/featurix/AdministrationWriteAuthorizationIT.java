@@ -19,7 +19,7 @@ class AdministrationWriteAuthorizationIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-01 bootstrap administers every kind of resource")
+    @DisplayName("UAC-AUT-01 bootstrap administers every kind of resource [WST-AUT-08]")
     void bootstrapAdministersEverything() {
         Map<String, String> envs = environments();
 
@@ -31,7 +31,7 @@ class AdministrationWriteAuthorizationIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-02 a stored administrator administers, on any environment")
+    @DisplayName("UAC-AUT-02 a stored administrator administers, on any environment [WST-AUT-09]")
     void storedAdministratorAdministers() {
         String token = storedAdmin("a-1", environments().get("Test"));
 
@@ -78,14 +78,14 @@ class AdministrationWriteAuthorizationIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-05 no token is 401 on an administration write")
+    @DisplayName("UAC-AUT-05 no token is 401 on an administration write [WST-AUT-12]")
     void noTokenIs401() {
         assertUnauthorizedNoToken(postAs(null, USERS, userBody("u-1")), USERS);
         assertUnauthorizedNoToken(postAs(null, "/api/v1/environments", "{\"name\":\"x\"}"), "/api/v1/environments");
     }
 
     @Test
-    @DisplayName("UAC-AUT-07 (replaced by WST-AUT-01) workspace writes now need an administrator or Manage-Workspace")
+    @DisplayName("UAC-AUT-07 (replaced by WST-AUT-01) workspace writes now need an administrator or Manage-Workspace [WST-AUT-07] [WST-AUT-14]")
     void workspaceWritesNowNeedAGrant() {
         String body = workspaceBodyWithWorkflow();
 

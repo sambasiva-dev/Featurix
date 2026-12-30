@@ -43,7 +43,7 @@ class FlagWriteAuthorizationIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-06 and 20 a Manage-Flag holder creates in its environment only")
+    @DisplayName("UAC-AUT-06 and 20 a Manage-Flag holder creates in its environment only [WST-AUT-13]")
     void manageFlagCreatesInItsEnvironmentOnly() {
         String token = holder("dev-1", "Developer", envs.get("Dev"), "Manage-Flag");
 
@@ -77,7 +77,7 @@ class FlagWriteAuthorizationIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-42 and 43 a stored administrator and the bootstrap token create anywhere")
+    @DisplayName("UAC-AUT-42 and 43 a stored administrator and the bootstrap token create anywhere [WST-AUT-16] [WST-AUT-17]")
     void administratorsCreateAnywhere() {
         String admin = storedAdmin("a-1", envs.get("Test"));
 
@@ -86,7 +86,7 @@ class FlagWriteAuthorizationIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-41 and 44 update needs Edit-Flag or Manage-Flag on the flag's stored environment")
+    @DisplayName("UAC-AUT-41 and 44 update needs Edit-Flag or Manage-Flag on the flag's stored environment [WST-AUT-15] [WST-AUT-18]")
     void updateNeedsEditOnTheStoredEnvironment() {
         String devFlag = existingFlag("dev-flag", envs.get("Dev"));
         String testFlag = existingFlag("test-flag", envs.get("Test"));

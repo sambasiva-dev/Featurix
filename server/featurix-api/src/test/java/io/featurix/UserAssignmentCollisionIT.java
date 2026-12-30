@@ -25,7 +25,7 @@ class UserAssignmentCollisionIT extends AbstractUserIT {
     private static final int ROUNDS = 20;
 
     @Test
-    @DisplayName("UAC-USR-48 assignment add versus role delete")
+    @DisplayName("UAC-USR-48 assignment add versus role delete [WST-USR-10]")
     void addVersusRoleDelete() {
         String dev = createEnvironment("Dev");
         String user = registerUser("u-1").id();
@@ -64,7 +64,7 @@ class UserAssignmentCollisionIT extends AbstractUserIT {
     }
 
     @Test
-    @DisplayName("UAC-USR-50 racing rounds end in allowed outcomes")
+    @DisplayName("UAC-USR-50 racing rounds end in allowed outcomes [WST-USR-12]")
     void racingRounds() {
         for (int round = 0; round < ROUNDS; round++) {
             String dev = createEnvironment("Dev");

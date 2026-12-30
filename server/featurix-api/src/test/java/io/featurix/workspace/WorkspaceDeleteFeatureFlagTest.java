@@ -92,6 +92,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("malformed If-Match on an unknown workspace is 412 [WST-WSP-13]")
     void malformedIfMatchOnUnknownWorkspaceIsReported412BeforeAnyLookup() {
         client.delete()
                 .uri(UNKNOWN_PATH)
@@ -103,6 +104,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("delete of a workspace with no flag is 204 [WST-WSP-14]")
     void deleteOfWorkspaceWithNoFeatureFlagReturns204AndNeverAsksForNames() {
         when(workspaceRepository.removeById(WORKSPACE_ID)).thenReturn(Mono.just(1L));
 
@@ -115,6 +117,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("unknown workspace before stale tag [WST-WSP-16]")
     void staleIfMatchOnUnknownWorkspaceReturns404NotPreconditionFailed() {
         when(workspaceRepository.deleteByIdAndVersion(UNKNOWN_WORKSPACE_ID, 1L)).thenReturn(Mono.just(0L));
         when(workspaceRepository.existsById(UNKNOWN_WORKSPACE_ID)).thenReturn(Mono.just(false));
@@ -131,6 +134,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("delete of an unknown workspace is 404 [WST-WSP-15]")
     void deleteOfUnknownWorkspaceReturns404WithNoRowRemovedAndNoNamesRead() {
         when(workspaceRepository.removeById(UNKNOWN_WORKSPACE_ID)).thenReturn(Mono.just(0L));
         when(workspaceRepository.existsById(UNKNOWN_WORKSPACE_ID)).thenReturn(Mono.just(false));
@@ -148,6 +152,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("stale tag before in-use [WST-WSP-21]")
     void staleIfMatchReturns412WithTheWorkspaceStillPresentAndNoNamesRead() {
         when(workspaceRepository.deleteByIdAndVersion(WORKSPACE_ID, 1L)).thenReturn(Mono.just(0L));
         when(workspaceRepository.existsById(WORKSPACE_ID)).thenReturn(Mono.just(true));
@@ -167,6 +172,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("a workspace that owns a flag is 409 [WST-WSP-17]")
     void deleteOfWorkspaceThatOwnsAFlagReturns409NamingIt() {
         when(workspaceRepository.removeById(WORKSPACE_ID))
                 .thenReturn(Mono.error(foreignKeyViolation(FeatureFlagWorkspaceForeignKey.OWNER_CONSTRAINT)));
@@ -189,6 +195,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("a workspace with a flag shared into it is 409 [WST-WSP-18]")
     void deleteOfWorkspaceSharedAFlagReturns409NamingIt() {
         when(workspaceRepository.removeById(WORKSPACE_ID))
                 .thenReturn(Mono.error(foreignKeyViolation(FeatureFlagWorkspaceForeignKey.SHARE_CONSTRAINT)));
@@ -207,6 +214,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("Global is refused before in-use [WST-WSP-22]")
     void globalIsRefusedWithoutADeleteOrANamesQuery() {
         when(workspaceRepository.findById(WorkspaceRules.GLOBAL_ID))
                 .thenReturn(Mono.just(new WorkspaceEntity(WorkspaceRules.GLOBAL_ID, WorkspaceRules.GLOBAL_NAME,
@@ -245,6 +253,7 @@ class WorkspaceDeleteFeatureFlagTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("retries exhausted [WST-WSP-23]")
     void exhaustedRetriesReturn409ConcurrentUpdateNamingNoFlag() {
         AtomicInteger attempts = new AtomicInteger();
         when(workspaceRepository.removeById(WORKSPACE_ID)).thenAnswer(invocation ->

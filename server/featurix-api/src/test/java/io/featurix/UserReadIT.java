@@ -76,7 +76,7 @@ class UserReadIT extends AbstractUserIT {
     }
 
     @Test
-    @DisplayName("UAC-USR-19 delete of an unknown user")
+    @DisplayName("UAC-USR-19 delete of an unknown user [WST-USR-05]")
     void deleteOfAnUnknownUser() {
         String id = UUID.randomUUID().toString();
 

@@ -15,7 +15,7 @@ class AccessCheckOrderIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-24 a missing token beats validation and not-found everywhere")
+    @DisplayName("UAC-AUT-24 a missing token beats validation and not-found everywhere [WST-AUT-34]")
     void missingTokenBeatsEverything() {
         String unknownUser = USERS + "/" + randomId();
         String unknownFlag = "/api/v1/features/" + randomId();
@@ -29,7 +29,7 @@ class AccessCheckOrderIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-25 to 27 a caller without the grant gets 403 before validation and before not-found")
+    @DisplayName("UAC-AUT-25 to 27 a caller without the grant gets 403 before validation and before not-found [WST-AUT-35] [WST-AUT-36] [WST-AUT-37]")
     void forbiddenBeatsValidationAndNotFound() {
         String token = nouser();
         String unknownRole = ROLES + "/" + randomId();
@@ -52,7 +52,7 @@ class AccessCheckOrderIT extends AbstractAccessIT {
     }
 
     @Test
-    @DisplayName("UAC-AUT-28 and 29 an administrator reaches validation and lookup")
+    @DisplayName("UAC-AUT-28 and 29 an administrator reaches validation and lookup [WST-AUT-40] [WST-AUT-41]")
     void administratorReachesValidationAndLookup() {
         String unknownRole = ROLES + "/" + randomId();
         String unknownUser = USERS + "/" + randomId();

@@ -86,13 +86,21 @@ class TeamAccessRulesTest {
     }
 
     @Test
-    @DisplayName("workspace write ignores a team-held Manage-Workspace: a team manages flags only")
+    @DisplayName("WST-U-05 workspace write: administrator and a direct Manage-Workspace allow, a team grant, Manage-Flag only and no assignment deny")
     void teamManageWorkspaceIsInert() {
         AccessProfile p = profile(List.of(), List.of(team(P, TEST, Responsibility.MANAGE_WORKSPACE)));
 
         assertFalse(AccessRules.workspaceWrite(p).allowed());
         assertTrue(AccessRules.workspaceWrite(profile(List.of(direct(DEV, Responsibility.MANAGE_WORKSPACE)),
                 List.of())).allowed());
+        assertTrue(AccessRules.workspaceWrite(profile(List.of(new AssignedRole(RoleRules.ADMIN_ID, DEV, Set.of())),
+                List.of())).allowed());
+        assertFalse(AccessRules.workspaceWrite(profile(List.of(direct(DEV, Responsibility.MANAGE_FLAG)), List.of()))
+                .allowed());
+        assertEquals(io.featurix.core.access.DenialReason.MISSING_GRANT,
+                AccessRules.workspaceWrite(profile(List.of(), List.of())).reason());
+        assertEquals(io.featurix.core.access.DenialReason.USER_NOT_REGISTERED,
+                AccessRules.workspaceWrite(AccessProfile.UNREGISTERED).reason());
     }
 
     @Test

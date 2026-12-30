@@ -113,4 +113,21 @@ class AccessLoggingIT extends AbstractAccessIT {
             assertFalse(line.contains("dev-log-secret"), line);
         }
     }
+
+    @Test
+    @DisplayName("WST-WSP-09 a refused workspace write is logged once with its reason, method and path, never the token or identity")
+    void refusedWorkspaceWriteIsLogged() {
+        String token = tokens.withIdentity("oid", "unregistered-secret");
+        appender.list.clear();
+
+        assertEquals(403, postAs(token, "/api/v1/workspaces", "{}").status());
+
+        List<String> lines = warnings();
+        assertEquals(1, lines.size(), lines.toString());
+        assertTrue(lines.get(0).contains("reason=user not registered"), lines.get(0));
+        assertTrue(lines.get(0).contains("method=POST"), lines.get(0));
+        assertTrue(lines.get(0).contains("path=/api/v1/workspaces"), lines.get(0));
+        assertTrue(lines.get(0).contains("requestId="), lines.get(0));
+        assertFalse(lines.get(0).contains("unregistered-secret") || lines.get(0).contains(token), lines.get(0));
+    }
 }

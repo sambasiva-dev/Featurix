@@ -38,7 +38,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Unit tests of the flag create guard: who passes unread, who is refused, and what the controller then sees. */
+/** [WST-B-05] regression guard: these cases are unchanged since the extraction onto BufferedJsonBody. Unit tests of the flag create guard: who passes unread, who is refused, and what the controller then sees. */
 class FlagCreateGuardFilterTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -222,6 +222,32 @@ class FlagCreateGuardFilterTest {
         run(trackedPost(body(TEST), tracked), auth("oid", "dev-1"));
         run(trackedPost("{not json", tracked), auth("oid", "dev-1"));
 
+        for (io.netty.buffer.ByteBuf buf : tracked) {
+            assertEquals(0, buf.refCnt());
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("WST-F-02 a team-only caller whose body fails after the first chunk is refused, the chain is never invoked, the chunk is released")
+    void aTeamOnlyCallerWithAFailingBodyIsRefused() {
+        UUID workspace = UUID.randomUUID();
+        when(users.findAccessRows("tm-1")).thenReturn(Flux.just(new AccessRow(UUID.randomUUID(), null, null, null),
+                new AccessRow(UUID.randomUUID(), UUID.randomUUID(), DEV, "Manage-Flag", workspace)));
+        java.util.List<io.netty.buffer.ByteBuf> tracked = new java.util.ArrayList<>();
+        org.springframework.core.io.buffer.NettyDataBufferFactory factory =
+                new org.springframework.core.io.buffer.NettyDataBufferFactory(
+                        io.netty.buffer.UnpooledByteBufAllocator.DEFAULT);
+        io.netty.buffer.ByteBuf first = io.netty.buffer.Unpooled.copiedBuffer("{\"environmentId\"", StandardCharsets.UTF_8);
+        tracked.add(first);
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/features")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Flux.just((org.springframework.core.io.buffer.DataBuffer) factory.wrap(first))
+                        .concatWith(Flux.error(new IllegalStateException("io")))));
+
+        run(exchange, auth("oid", "tm-1"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exchange.getResponse().getStatusCode());
+        assertNull(passed.get());
         for (io.netty.buffer.ByteBuf buf : tracked) {
             assertEquals(0, buf.refCnt());
         }

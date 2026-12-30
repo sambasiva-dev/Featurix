@@ -158,7 +158,7 @@ class UserRegistrationIT extends AbstractUserIT {
     }
 
     @Test
-    @DisplayName("UAC-USR-18 a deleted identity can be registered again")
+    @DisplayName("UAC-USR-18 a deleted identity can be registered again [WST-USR-03]")
     void aDeletedIdentityCanBeRegisteredAgain() {
         Response first = registerUser("u-300");
         assertEquals(204, deleteUser(first.id()).status());

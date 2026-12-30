@@ -99,7 +99,7 @@ class WorkspaceTeamControllerContractTest {
     }
 
     @Test
-    @DisplayName("WST-D-24 unknown workspace is a 404 problem, Admin through a team a 409 problem")
+    @DisplayName("WST-D-24 unknown workspace is a 404 problem, Admin through a team a 409 problem [WST-D-22]")
     void errorsAreProblems() {
         when(service.get(W)).thenReturn(Mono.error(new WorkspaceNotFoundException(W)));
         when(service.add(any(), any(), any(), any())).thenReturn(Mono.error(new AdminNotAssignableToTeamException()));

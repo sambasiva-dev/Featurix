@@ -41,7 +41,7 @@ class WorkspaceTeamGrantsIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-TEM-25, 29 and WST-FLG-14 a team Manage-Flag holder creates in its team's workspace and environment only")
+    @DisplayName("WST-TEM-25, 29 and WST-FLG-14 a team Manage-Flag holder creates in its team's workspace and environment only [WST-AUT-21] [WST-AUT-24]")
     void teamCreatesFlagsInItsWorkspaceOnly() {
         String token = tm(p, "dev-1", "Developer", envs.get("Dev"), "Manage-Flag");
         String features = "/api/v1/features";
@@ -55,7 +55,7 @@ class WorkspaceTeamGrantsIT extends TeamFixtures {
     }
 
     @Test
-    @DisplayName("WST-AUT-29 a direct holder still creates whatever the workspaceId says")
+    @DisplayName("WST-AUT-29 a direct holder still creates whatever the workspaceId says [WST-FLG-14]")
     void directHolderIgnoresTheWorkspaceField() {
         String token = holder("dev-9", "Developer", envs.get("Dev"), "Manage-Flag");
 

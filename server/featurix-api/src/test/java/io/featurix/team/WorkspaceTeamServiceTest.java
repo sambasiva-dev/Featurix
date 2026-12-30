@@ -78,7 +78,7 @@ class WorkspaceTeamServiceTest {
     }
 
     @Test
-    @DisplayName("WST-TEM-21 an absent parent is a 404 that comes before the Admin rule, and nothing is written")
+    @DisplayName("WST-TEM-21 an absent parent is a 404 that comes before the Admin rule, and nothing is written [WST-D-21]")
     void existenceBeforeAdmin() {
         when(users.lockSharedById(U)).thenReturn(Mono.empty());
         assertThrows(UserNotFoundException.class, () -> service.add(W, U, RoleRules.ADMIN_ID, E).block());
@@ -117,5 +117,31 @@ class WorkspaceTeamServiceTest {
         when(teams.findByWorkspaceId(W)).thenReturn(Flux.empty());
 
         assertThrows(WorkspaceNotFoundException.class, () -> service.get(W).block());
+    }
+
+    private static org.springframework.dao.DataIntegrityViolationException violation(String constraint) {
+        return new org.springframework.dao.DataIntegrityViolationException("foreign key",
+                new io.r2dbc.spi.R2dbcDataIntegrityViolationException(
+                        "insert violates foreign key constraint \"" + constraint + "\"", "23503"));
+    }
+
+    @Test
+    @DisplayName("WST-D-22 a 23503 on a team foreign key is mapped to the matching 404 exception")
+    void foreignKeyBackstopIsANotFound() {
+        when(writer.insert(W, U, R, E)).thenReturn(Mono.error(violation(
+                io.featurix.team.TeamAssignmentForeignKey.USER_CONSTRAINT)));
+        assertThrows(UserNotFoundException.class, () -> service.add(W, U, R, E).block());
+
+        when(writer.insert(W, U, R, E)).thenReturn(Mono.error(violation(
+                io.featurix.team.TeamAssignmentForeignKey.WORKSPACE_CONSTRAINT)));
+        assertThrows(WorkspaceNotFoundException.class, () -> service.add(W, U, R, E).block());
+
+        when(writer.insert(W, U, R, E)).thenReturn(Mono.error(violation(
+                io.featurix.team.TeamAssignmentForeignKey.ROLE_CONSTRAINT)));
+        assertThrows(RoleNotFoundException.class, () -> service.add(W, U, R, E).block());
+
+        when(writer.insert(W, U, R, E)).thenReturn(Mono.error(violation(
+                io.featurix.team.TeamAssignmentForeignKey.ENVIRONMENT_CONSTRAINT)));
+        assertThrows(EnvironmentNotFoundException.class, () -> service.add(W, U, R, E).block());
     }
 }
