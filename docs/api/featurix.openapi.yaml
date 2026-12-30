@@ -409,6 +409,7 @@ paths:
       operationId: createWorkspace
       summary: Create a workspace
       description: |
+        **BREAKING:** needs an administrator or a direct `Manage-Workspace` grant (`403` otherwise, before validation).
         Creates a workspace that groups feature toggles under a default workflow. The default workflow must exist, and
         the name must be unique ignoring case. `Global` is reserved and may not be used by any other workspace. A
         rejected request stores nothing.
@@ -439,6 +440,8 @@ paths:
                 $ref: '#/components/schemas/Workspace'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -472,6 +475,9 @@ paths:
       operationId: updateWorkspace
       summary: Update a workspace
       description: |
+        **BREAKING:** needs an administrator, a direct `Manage-Workspace` grant, or `Manage-Workspace` held through this
+        workspace's team (`403` otherwise, before lookup or validation).
+
         Replaces the workspace's `name`, `description` and default workflow. The checks run in this order: the workspace
         must exist, a supplied `If-Match` must match the current version, then the default workflow must exist. Without
         `If-Match`, a concurrent change is retried a bounded number of times before a `409` is returned.
@@ -501,6 +507,8 @@ paths:
                 $ref: '#/components/schemas/Workspace'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -514,6 +522,8 @@ paths:
       operationId: deleteWorkspace
       summary: Delete a workspace
       description: |
+        **BREAKING:** needs an administrator or a direct `Manage-Workspace` grant (`403` otherwise, before lookup). The
+        workspace's team is deleted with it and never blocks the delete.
         Deletes the workspace. Its default workflow is not affected. The seeded `Global` workspace cannot be deleted.
         A workspace that owns a feature flag, or has a feature flag shared into it, is refused with `409` and the
         `detail` names those feature flags; nothing changes. A stale `If-Match` is reported as `412` first.
@@ -524,6 +534,8 @@ paths:
           description: Workspace deleted
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -532,6 +544,89 @@ paths:
           $ref: '#/components/responses/WorkspaceDeleteConflict'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
+
+  /api/v1/workspaces/{workspaceId}/team:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      operationId: getWorkspaceTeam
+      summary: Get the team of a workspace
+      description: |
+        Every workspace has exactly one team: the set of (user, role, environment) assignments held through it. The
+        team has no name, no identifier and no `ETag`. Needs an administrator or a `Manage-Workspace` holder on any
+        environment; a manager who holds it only through a team gets `403` here. `POST` and `PUT` on this path have no
+        handler (`405`).
+      responses:
+        '200':
+          description: The team, ordered by user identity, then role name, then environment name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          description: This path accepts only `GET`; a team cannot be created or replaced
+  /api/v1/workspaces/{workspaceId}/team/assignments/{userId}/{roleId}/environments/{environmentId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/RoleId'
+      - $ref: '#/components/parameters/EnvironmentId'
+    put:
+      tags: [Workspaces]
+      operationId: addTeamAssignment
+      summary: Add an assignment to a workspace team
+      description: |
+        Needs an administrator, a direct `Manage-Workspace` grant, or `Manage-Workspace` through this workspace's team.
+        Idempotent; no request body. Unknown workspace, user, role or environment is `404`, checked before the rule
+        that the `Admin` role is organization-wide and cannot be assigned through a team (`409`).
+      responses:
+        '200':
+          description: The team with the assignment present
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Workspaces]
+      operationId: removeTeamAssignment
+      summary: Remove an assignment from a workspace team
+      description: |
+        Same access as adding. Idempotent for known parents; an unknown one is `404`. A direct assignment of the user
+        is never touched.
+      responses:
+        '200':
+          description: The team with the assignment absent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/v1/features:
     get:
@@ -644,7 +739,7 @@ paths:
         Replaces the feature flag's fields with a body that follows the create rules, including the sharing and visible-name
         rules. Without `If-Match`, a concurrent change is retried a bounded number of times before `409` is returned. A
         stale `If-Match` is refused with `412` and changes nothing. A malformed `If-Match` is reported as `412` before the
-        feature flag is looked up. Needs `Edit-Flag` or `Manage-Flag` on the flag's stored environment. The environment
+        feature flag is looked up. Needs `Edit-Flag` or `Manage-Flag` on the flag's stored environment, held directly or through the owning workspace's team. A caller who holds it only through a team may not move the flag: the body's `workspaceId` must be the owner or a workspace whose team also holds the right, and an unusable body is `403` (not `400`) for that caller. The environment
         cannot change: a different `environmentId` is `400` `ENVIRONMENT_IMMUTABLE`. Deletion is not offered: `DELETE` on this path answers `405` and changes nothing.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -1552,6 +1647,35 @@ components:
           description: Current environment name; a rename does not change the role
           example: Dev
 
+    Team:
+      type: object
+      description: The team of one workspace. It has no name, description, identifier, timestamps or `ETag`.
+      required: [workspaceId, assignments]
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamAssignment'
+    TeamAssignment:
+      type: object
+      required: [user, role, environment]
+      properties:
+        user:
+          type: object
+          required: [id, identity]
+          properties:
+            id:
+              type: string
+              format: uuid
+            identity:
+              type: string
+        role:
+          $ref: '#/components/schemas/IdName'
+        environment:
+          $ref: '#/components/schemas/IdName'
     IdName:
       type: object
       required: [id, name]
@@ -1732,7 +1856,7 @@ components:
             detail: A valid bearer token is required.
             instance: /api/v1/environments
     Forbidden:
-      description: The token is valid but the caller lacks the right this request needs (administrator, or the flag or user-read grant); nothing changes
+      description: The token is valid but the caller lacks the right this request needs (administrator, or the flag, user-read, workspace-write or team grant); nothing changes
       content:
         application/problem+json:
           schema:
