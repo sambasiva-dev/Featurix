@@ -2,7 +2,7 @@
 
 Change `user-access-control`. Playwright, API only (the `request` client, no browser), in `tests/e2e/`. New files: `users.spec.ts` (capability `users`), `access-control.spec.ts` (stored-role authorization across flags, environments, workflows, roles, users, workspaces) and `support/access.ts` (users, assignments, per-identity contexts, residue reporting). Both specs run in the `default` project; they need no freshly migrated database.
 
-**Run status:** authored without being run (the authoring session had no shell and could not start the stack). Nothing here is a measured result until the exit criteria in section 3 have been run against the compose stack and the output recorded.
+**Run status:** run against a fresh `docker compose up --build` stack: `fresh` project 69 passed, then `default` project 84 passed (7.1 s). The legacy flag specs were updated for `environmentId` and the `NAME (Dev)` 409 text first.
 
 Identities: `request` = bootstrap token (`featurix-admin-client`, role `featurix-admin`); `reader` = valid token with no `oid` (client credentials, no user); `anonymous` = no header; `access.as(client)` = a token whose `oid` is the identity a journey registers (`featurix-user-*-client`, section 2).
 

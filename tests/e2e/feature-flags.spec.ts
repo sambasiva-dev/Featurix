@@ -11,6 +11,7 @@ import {
 } from './support/featurix';
 import {
   FEATURES,
+  DEV_ENVIRONMENT_ID,
   FLAG_KEYS,
   flagBody,
   flagPath,
@@ -368,6 +369,7 @@ test('an update replaces the fields, honours If-Match, and keeps status when sta
       name: 'payments-api',
       description: 'Payments API, no status',
       workspaceId: payments.id,
+      environmentId: DEV_ENVIRONMENT_ID,
       type: 'ROLE-BASED',
       value: { roles: ['ADMIN'] },
     },

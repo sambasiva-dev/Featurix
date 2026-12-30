@@ -17,10 +17,14 @@ import {
 
 export const FEATURES = '/api/v1/features';
 
-/** The ten properties of a feature flag body, sorted as Object.keys(...).sort() returns them. */
+/** The seeded Dev environment, where the legacy flag journeys place their flags. */
+export const DEV_ENVIRONMENT_ID = '01a2afa5-ac00-7000-9573-f3341b7b3b4e';
+
+/** The eleven properties of a feature flag body, sorted as Object.keys(...).sort() returns them. */
 export const FLAG_KEYS = [
   'createdAt',
   'description',
+  'environment',
   'id',
   'name',
   'sharedWorkspaces',
@@ -49,7 +53,7 @@ export type FeatureFlag = {
  * `undefined` for a field removes it from the JSON, which is how the "missing" cases are sent.
  */
 export function flagBody(fields: Record<string, unknown>): Record<string, unknown> {
-  return { description: 'Payments API toggle', type: 'BOOLEAN', value: { enabled: true }, ...fields };
+  return { description: 'Payments API toggle', environmentId: DEV_ENVIRONMENT_ID, type: 'BOOLEAN', value: { enabled: true }, ...fields };
 }
 
 /** Lists flags, with the `workspaceName` filter when one is given and without it otherwise (the Global default). */

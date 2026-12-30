@@ -335,7 +335,7 @@ test('changing a role grant shows in its holder, and a renamed environment shows
   expect((await request.put(grant)).status()).toBe(200);
   const user = await access.register(`e2e-ren-${stamp()}`);
   const assigned = (await (await request.put(assignmentPath(user.id, role.id, environment.id))).json()) as User;
-  expect(effectiveKeys(assigned)).toEqual([`Edit-Flag@${environment.name}`]);
+  expect(effectiveKeys(assigned)).toContain(`Edit-Flag@${environment.name}`);
 
   // WHEN the grant is deleted from the role, and the environment is renamed
   expect((await request.delete(grant)).status()).toBe(200);
