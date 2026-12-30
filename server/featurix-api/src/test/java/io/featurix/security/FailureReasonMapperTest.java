@@ -31,7 +31,7 @@ class FailureReasonMapperTest {
 
     private static final Set<String> CLOSED_SET = Set.of("missing token", "invalid signature", "expired",
             "not yet valid", "issuer mismatch", "audience mismatch", "tenant mismatch", "invalid token",
-            "missing role featurix-admin");
+            "not an administrator", "user not registered", "missing grant");
 
     @Test
     void noTokenIsMissingToken() {
@@ -106,8 +106,8 @@ class FailureReasonMapperTest {
     }
 
     @Test
-    void accessDeniedIsMissingAdminRole() {
-        assertReason("missing role featurix-admin", new AccessDeniedException("Access Denied"));
+    void accessDeniedWithNoStoredReasonIsNotAnAdministrator() {
+        assertReason("not an administrator", new AccessDeniedException("Access Denied"));
     }
 
     @Test

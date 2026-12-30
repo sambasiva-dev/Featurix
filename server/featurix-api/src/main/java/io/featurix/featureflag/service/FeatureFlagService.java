@@ -16,19 +16,25 @@ import io.featurix.core.exception.PreconditionFailedException;
 import io.featurix.core.featureflag.ConcurrentFeatureFlagUpdateException;
 import io.featurix.core.featureflag.DuplicateFeatureFlagNameException;
 import io.featurix.core.featureflag.FeatureFlag;
+import io.featurix.core.featureflag.FeatureFlagEnvironmentChangeException;
 import io.featurix.core.featureflag.FeatureFlagNameClashException;
 import io.featurix.core.featureflag.FeatureFlagNotFoundException;
 import io.featurix.core.featureflag.FeatureFlagSharingException;
 import io.featurix.core.featureflag.FeatureFlagValidationException;
 import io.featurix.core.featureflag.FieldViolation;
+import io.featurix.core.featureflag.UnknownFeatureFlagEnvironmentException;
 import io.featurix.core.featureflag.UnknownFeatureFlagWorkspaceException;
 import io.featurix.core.featureflag.UnknownWorkspaceNameException;
 import io.featurix.core.workspace.WorkspaceRules;
 import io.featurix.featureflag.dto.FeatureFlagRequest;
+import io.featurix.environment.entity.EnvironmentEntity;
+import io.featurix.environment.repository.EnvironmentRepository;
 import io.featurix.featureflag.repository.FeatureFlagEntity;
+import io.featurix.featureflag.repository.FeatureFlagEnvironmentForeignKey;
 import io.featurix.featureflag.repository.FeatureFlagRepository;
 import io.featurix.featureflag.repository.FeatureFlagRow;
 import io.featurix.featureflag.repository.FeatureFlagShareWriter;
+import io.featurix.featureflag.repository.FlagUsage;
 import io.featurix.featureflag.repository.VisibleFlag;
 import io.featurix.http.IfMatchHeader;
 import io.featurix.workspace.entity.WorkspaceEntity;
@@ -61,6 +67,7 @@ public final class FeatureFlagService {
 
     private final FeatureFlagRepository featureFlags;
     private final WorkspaceRepository workspaces;
+    private final EnvironmentRepository environments;
     private final FeatureFlagShareWriter shareWriter;
     private final TransactionalOperator transactionalOperator;
     private final Clock clock;
@@ -70,14 +77,16 @@ public final class FeatureFlagService {
      *
      * @param featureFlags reactive feature flag repository
      * @param workspaces reactive workspace repository, used to lock and look up workspaces
+     * @param environments reactive environment repository, used to lock the environment of a new flag
      * @param shareWriter writer for the share rows of one flag
      * @param transactionalOperator transaction boundary for writes
      * @param clock clock used for create and update timestamps
      */
     public FeatureFlagService(FeatureFlagRepository featureFlags, WorkspaceRepository workspaces,
-            FeatureFlagShareWriter shareWriter, TransactionalOperator transactionalOperator, Clock clock) {
+            EnvironmentRepository environments, FeatureFlagShareWriter shareWriter, TransactionalOperator transactionalOperator, Clock clock) {
         this.featureFlags = featureFlags;
         this.workspaces = workspaces;
+        this.environments = environments;
         this.shareWriter = shareWriter;
         this.transactionalOperator = transactionalOperator;
         this.clock = clock;
@@ -85,8 +94,8 @@ public final class FeatureFlagService {
 
     /**
      * Creates a feature flag at version one with status {@code false} unless the body sets it. Every check runs after
-     * the owner and the shares are locked, in this order: unknown workspace (400), sharing rules (400), visible-name
-     * clash (409).
+     * the owner and the shares are locked, in this order: unknown workspace (400), unknown environment (400), sharing
+     * rules (400), visible-name clash (409).
      *
      * @param body the parsed JSON request body
      * @return the stored feature flag
@@ -99,9 +108,11 @@ public final class FeatureFlagService {
             Instant now = Timestamps.nowMicros(clock);
             return transactionalOperator.transactional(
                     lockAndCheckWorkspaces(flag)
-                            .then(Mono.fromRunnable(() -> checkSharingRules(flag)))
-                            .then(Mono.defer(() -> checkVisibleName(flag.name(), null, targets)))
-                            .then(Mono.defer(() -> persistNew(id, flag, now))));
+                            .then(Mono.defer(() -> lockEnvironment(flag.environmentId())))
+                            .flatMap(environment -> Mono.fromRunnable(() -> checkSharingRules(flag))
+                                    .then(Mono.defer(() -> checkVisibleName(flag.name(), null,
+                                            flag.environmentId(), targets)))
+                                    .then(Mono.defer(() -> persistNew(id, flag, environment.name(), now)))));
         });
     }
 
@@ -129,14 +140,31 @@ public final class FeatureFlagService {
     }
 
     /**
-     * Names the feature flags that use a workspace: the flags it owns and the flags shared into it, ordered by name. A
+     * Names the feature flags that use a workspace: the flags it owns and the flags shared into it, each qualified by the
+     * name of its environment, such as {@code PAYMENTS-API (Dev)}, ordered by name. A
      * workspace's deletion asks this before it is refused, so the workspace feature never reads flag storage itself.
      *
      * @param workspaceId workspace identifier
      * @return flag names, empty when no flag owns or is shared into the workspace
      */
     public Mono<List<String>> namesUsingWorkspace(UUID workspaceId) {
-        return featureFlags.findNamesUsingWorkspace(workspaceId).collectList();
+        return featureFlags.findUsageOfWorkspace(workspaceId).map(FeatureFlagService::qualified).collectList();
+    }
+
+    /**
+     * Names the feature flags that live in an environment, each qualified by the workspace that owns it, such as
+     * {@code PAYMENTS-API (Payments team)}, ordered by name. An environment's deletion asks this before it is refused,
+     * so the environment feature never reads flag storage itself.
+     *
+     * @param environmentId environment identifier
+     * @return qualified flag names, empty when no flag lives in the environment
+     */
+    public Mono<List<String>> namesUsingEnvironment(UUID environmentId) {
+        return featureFlags.findUsageOfEnvironment(environmentId).map(FeatureFlagService::qualified).collectList();
+    }
+
+    private static String qualified(FlagUsage usage) {
+        return usage.name() + " (" + usage.qualifier() + ")";
     }
 
     /**
@@ -178,6 +206,9 @@ public final class FeatureFlagService {
                         return Mono.<StoredFeatureFlag>error(new PreconditionFailedException(RESOURCE));
                     }
                     FeatureFlag flag = effective(request, current);
+                    if (!flag.environmentId().equals(current.environmentId())) {
+                        return Mono.<StoredFeatureFlag>error(new FeatureFlagEnvironmentChangeException());
+                    }
                     return lockAndCheckUpdate(flag, current)
                             .then(Mono.defer(() -> checkStillVersion(id, current)))
                             .then(Mono.fromRunnable(() -> checkSharingRules(flag)))
@@ -191,6 +222,12 @@ public final class FeatureFlagService {
                 .flatMap(rows -> rows.isEmpty()
                         ? Mono.<List<FeatureFlagRow>>error(new FeatureFlagNotFoundException(id))
                         : Mono.just(rows));
+    }
+
+    /** Locks the environment row in shared key mode, so a concurrent delete of it waits; an absent one is a 400. */
+    private Mono<EnvironmentEntity> lockEnvironment(UUID environmentId) {
+        return environments.lockAllByIdIn(List.of(environmentId)).next()
+                .switchIfEmpty(Mono.error(new UnknownFeatureFlagEnvironmentException()));
     }
 
     private Mono<UUID> resolveWorkspace(@Nullable String workspaceName) {
@@ -323,15 +360,17 @@ public final class FeatureFlagService {
         if (targets.isEmpty()) {
             return Mono.empty();
         }
-        return checkVisibleName(flag.name(), id, targets);
+        return checkVisibleName(flag.name(), id, flag.environmentId(), targets);
     }
 
     /**
-     * Refuses the write when any target already sees a different flag with the same stored name. The clash names the
+     * Refuses the write when any target already sees a different flag with the same stored name in the same environment. The clash names the
      * first target, in target order, whose view holds the name.
      */
-    private Mono<Void> checkVisibleName(String name, @Nullable UUID excludedId, List<UUID> targets) {
-        return Mono.defer(() -> featureFlags.findVisibleNameHolders(name, excludedId, targets).collectList()
+    private Mono<Void> checkVisibleName(String name, @Nullable UUID excludedId, UUID environmentId,
+            List<UUID> targets) {
+        return Mono.defer(() -> featureFlags.findVisibleNameHolders(name, excludedId, environmentId, targets)
+                .collectList()
                 .flatMap(holders -> holders.isEmpty()
                         ? Mono.<Void>empty()
                         : Mono.<Void>error(new FeatureFlagNameClashException(name,
@@ -349,27 +388,31 @@ public final class FeatureFlagService {
         return targets.get(0);
     }
 
-    private Mono<StoredFeatureFlag> persistNew(UUID id, FeatureFlag flag, Instant now) {
-        FeatureFlagEntity entity = new FeatureFlagEntity(id, flag.workspaceId(), flag.name(), flag.description(),
+    private Mono<StoredFeatureFlag> persistNew(UUID id, FeatureFlag flag, String environmentName, Instant now) {
+        FeatureFlagEntity entity = new FeatureFlagEntity(id, flag.workspaceId(), flag.environmentId(), flag.name(),
+                flag.description(),
                 flag.type().wireName(), Json.of(flag.value().toJson()), flag.status(), now, now, 0L);
         return saveFlag(entity)
                 .flatMap(saved -> replaceShares(id, flag.sharedWorkspaces(), true)
-                        .thenReturn(new StoredFeatureFlag(id, flag, saved.version(), now, now)));
+                        .thenReturn(new StoredFeatureFlag(id, flag, environmentName, saved.version(), now, now)));
     }
 
     private Mono<StoredFeatureFlag> persistUpdate(UUID id, FeatureFlag flag, Current current) {
         Instant now = Timestamps.nowMicros(clock);
-        FeatureFlagEntity entity = new FeatureFlagEntity(id, flag.workspaceId(), flag.name(), flag.description(),
-                flag.type().wireName(), Json.of(flag.value().toJson()), flag.status(), current.createdAt(), now,
-                current.version());
+        FeatureFlagEntity entity = new FeatureFlagEntity(id, flag.workspaceId(), flag.environmentId(), flag.name(),
+                flag.description(), flag.type().wireName(), Json.of(flag.value().toJson()), flag.status(),
+                current.createdAt(), now, current.version());
         return saveFlag(entity)
                 .flatMap(saved -> replaceShares(id, flag.sharedWorkspaces(), false)
-                        .thenReturn(new StoredFeatureFlag(id, flag, saved.version(), current.createdAt(), now)));
+                        .thenReturn(new StoredFeatureFlag(id, flag, current.environmentName(), saved.version(),
+                                current.createdAt(), now)));
     }
 
     /** A duplicate of the owned-name key is reported as a name conflict, never as a server failure. */
     private Mono<FeatureFlagEntity> saveFlag(FeatureFlagEntity entity) {
         return featureFlags.save(entity)
+                .onErrorMap(FeatureFlagEnvironmentForeignKey::isViolatedBy,
+                        exception -> new UnknownFeatureFlagEnvironmentException())
                 .onErrorMap(DuplicateKeyException.class,
                         exception -> new DuplicateFeatureFlagNameException(entity.name()));
     }
@@ -391,7 +434,8 @@ public final class FeatureFlagService {
         if (request.statusSubmitted()) {
             return flag;
         }
-        return new FeatureFlag(flag.name(), flag.description(), flag.workspaceId(), flag.sharedWorkspaces(),
+        return new FeatureFlag(flag.name(), flag.description(), flag.workspaceId(), flag.environmentId(),
+                flag.sharedWorkspaces(),
                 flag.type(), flag.value(), current.status());
     }
 
@@ -411,8 +455,8 @@ public final class FeatureFlagService {
     }
 
     /** The stored state an update decides against: owner, name, status, version, creation time and shares in order. */
-    private record Current(UUID owner, String name, boolean status, long version, Instant createdAt,
-            List<UUID> shares) {
+    private record Current(UUID owner, UUID environmentId, String environmentName, String name, boolean status,
+            long version, Instant createdAt, List<UUID> shares) {
 
         static Current of(List<FeatureFlagRow> rows) {
             FeatureFlagRow first = rows.get(0);
@@ -421,8 +465,8 @@ public final class FeatureFlagService {
                     .sorted(Comparator.comparing(FeatureFlagRow::sharePosition))
                     .map(FeatureFlagRow::sharedWorkspaceId)
                     .toList();
-            return new Current(first.workspaceId(), first.name(), first.status(), first.version(), first.createdAt(),
-                    shares);
+            return new Current(first.workspaceId(), first.environmentId(), first.environmentName(), first.name(),
+                    first.status(), first.version(), first.createdAt(), shares);
         }
     }
 }

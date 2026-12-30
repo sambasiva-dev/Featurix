@@ -146,6 +146,6 @@ class FeatureFlagVisibilityIT {
     }
 
     private List<VisibleFlag> holders(String name, UUID excluded, UUID... targets) {
-        return flags.findVisibleNameHolders(name, excluded, List.of(targets)).collectList().block();
+        return flags.findVisibleNameHolders(name, excluded, UUID.fromString(FeatureFlagSql.DEV_ID), List.of(targets)).collectList().block();
     }
 }

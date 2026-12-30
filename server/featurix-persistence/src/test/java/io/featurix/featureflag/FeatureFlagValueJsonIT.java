@@ -69,6 +69,7 @@ class FeatureFlagValueJsonIT {
     @BeforeEach
     void emptyTables() throws SQLException {
         sql = new FeatureFlagSql(container);
+        sql.ensureDev();
         sql.execute("TRUNCATE TABLE workspaces CASCADE");
     }
 
@@ -89,9 +90,9 @@ class FeatureFlagValueJsonIT {
         UUID flag = UUID.randomUUID();
 
         databaseClient.sql("""
-                        INSERT INTO feature_flags (id, workspace_id, name, description, type, value, created_at,
-                                                   updated_at)
-                        VALUES (:id, :workspaceId, 'SPIKE-FLAG', 'Spike', 'BOOLEAN', :value, now(), now())
+                        INSERT INTO feature_flags (id, workspace_id, environment_id, name, description, type, value,
+                                                   created_at, updated_at)
+                        VALUES (:id, :workspaceId, '01a2afa5-ac00-7000-9573-f3341b7b3b4e', 'SPIKE-FLAG', 'Spike', 'BOOLEAN', :value, now(), now())
                         """)
                 .bind("id", flag)
                 .bind("workspaceId", workspace)
@@ -167,8 +168,8 @@ class FeatureFlagValueJsonIT {
     void aRawInvalidStoredValueReadsWithoutError() throws Exception {
         UUID workspace = sql.insertWorkspace("Payments team");
         UUID id = UUID.randomUUID();
-        sql.execute("INSERT INTO feature_flags (id, workspace_id, name, description, type, value, created_at, updated_at)"
-                + " VALUES ('" + id + "', '" + workspace + "', 'RAW-FLAG', 'Raw', 'BOOLEAN',"
+        sql.execute("INSERT INTO feature_flags (id, workspace_id, environment_id, name, description, type, value, created_at, updated_at)"
+                + " VALUES ('" + id + "', '" + workspace + "', '" + FeatureFlagSql.DEV_ID + "', 'RAW-FLAG', 'Raw', 'BOOLEAN',"
                 + " '{\"enabled\":\"yes\"}', now(), now())");
 
         FeatureFlagEntity read = flags.findById(id).block();
@@ -177,7 +178,7 @@ class FeatureFlagValueJsonIT {
     }
 
     private static FeatureFlagEntity flag(UUID id, UUID workspace, String valueJson, long version) {
-        return new FeatureFlagEntity(id, workspace, "PAYMENTS-API", "Payments API toggle", "BOOLEAN",
+        return new FeatureFlagEntity(id, workspace, UUID.fromString(FeatureFlagSql.DEV_ID), "PAYMENTS-API", "Payments API toggle", "BOOLEAN",
                 Json.of(valueJson), false, TIME, TIME, version);
     }
 }

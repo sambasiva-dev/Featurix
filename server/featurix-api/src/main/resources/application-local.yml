@@ -7,3 +7,5 @@ featurix:
     audience: featurix-api
     tenant-id: 11111111-1111-1111-1111-111111111111
     jwk-set-uri: http://localhost:8081/featurix/jwks
+    # Which token claim identifies a registered user. Identity providers differ; there is no default.
+    identity-claim: oid

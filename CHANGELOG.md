@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Workspace teams: every workspace has one team of (user, role, environment) assignments, read with `GET /api/v1/workspaces/{id}/team` and changed with `PUT`/`DELETE /api/v1/workspaces/{id}/team/assignments/{userId}/{roleId}/environments/{environmentId}`. A team assignment grants flag rights (`Manage-Flag` to create, `Edit-Flag` to update) on that workspace's flags only (a team exists only to manage feature flags on specific environments; writing a team needs an administrator or a direct `Manage-Workspace`); the `Admin` role cannot be assigned through a team (`409`). Migration 008 adds `workspace_team_assignments`.
 - Project documentation: README, Apache-2.0 license, contributing guide, code of conduct, and security policy.
 - GitHub issue and pull request templates.
 - OpenAPI 3.0 specification for the Environments API (`docs/api/featurix.openapi.yaml`).
@@ -35,9 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /actuator/health` returns `{"status":"UP"}` without a token; no other actuator endpoint is exposed.
 - Security settings `featurix.security.*` (issuer, audience, tenant id, optional JWKS URI, claim names). The API refuses to start without an issuer, audience and tenant id, and there is no setting that turns authentication off.
 - `docker compose up --build` now also starts the API and a mock OAuth2 server (`mock-oauth2-server`) for local development, integration tests and end-to-end tests, with a new `Dockerfile`.
+- User registry and per-environment role assignments under `/api/v1/users`: administrators register users, assign roles on an environment, and read users with their effective grants. `GET /api/v1/users/**` needs an administrator or `Manage-Workspace`.
+- Stored roles now decide who may write. Flag create needs `Manage-Flag` and update needs `Edit-Flag` or `Manage-Flag` on the flag's environment; role, user, assignment, environment and workflow writes are administrator-only; workspace writes stay open. A token carrying the configurable bootstrap role (default `featurix-admin`) always acts as an administrator.
+- Required setting `featurix.security.identity-claim` (`FEATURIX_SECURITY_IDENTITY_CLAIM`) names the claim that identifies a user.
+- Feature flags live in one environment: `environmentId` is required, immutable, and shown as `environment {id, name}`. Flag names are unique per workspace and environment. Deleting an environment that flags use returns `409` naming them.
+- Migrations `006` and `007` add the `users` and assignment tables and `feature_flags.environment_id` (existing flags are placed in `Dev`).
 
 ### Changed
 
+- **Breaking:** workspace writes now need a grant: creating, editing and deleting a workspace, and every write to a workspace team, need an administrator or a direct `Manage-Workspace`; a `Manage-Workspace` held through a workspace team grants nothing. Callers that wrote workspaces with an unprivileged token now get `403`. Moving a flag to another workspace also needs a write right in the target workspace, and a team-only caller with an unusable update body now gets `403` instead of `400`.
+- **Breaking:** creating or updating a feature flag now requires `environmentId`, flag responses carry `environment`, and writes return `403` for a valid token without the grant (flags, roles, environments, workflows). The API refuses to start without the identity claim setting.
 - README technology badges updated to Java 25+ and Spring Boot 4.2+.
 - OpenAPI 3.0 specification: documents the workflow endpoints, the `409` on environment removal, and the workflow schemas. Adds `security: []` at the root to state that the API needs no authentication, so the linter reports no errors.
 - OpenAPI 3.0 specification: removed root `security`, `components.securitySchemes.bearerAuth` (and empty `securitySchemes`), the `info.description` JWT bearer sentence, and all `401`/`403` response entries on environment operations (`/api/v1/environments` and `/api/v1/environments/{environmentId}`), leaving paths, schemas, parameters, headers, and other statuses unchanged.

@@ -21,7 +21,7 @@ Business-rule and open-question IDs are global (BR-nn, OQ-n) and stay stable acr
 
 ## 1. Platform Overview
 
-**Status: IN PROGRESS** — environment management, workflows, workspaces, feature flags and role definitions and sign-in for other software (callers must prove who they are; only administrators change roles) are delivered, while dashboard screens, assigning people to roles and per-environment responsibility enforcement are planned and not built; other capabilities are planned unless their component file says otherwise.
+**Status: IN PROGRESS** — environment management, workflows, workspaces, feature flags and role definitions, sign-in, a user register and per-environment role assignments for other software (callers must prove who they are; stored roles decide who changes flags, environments, workflows, roles, users and workspaces) and a team for each workspace that gives its users roles on that workspace's flags are delivered, while dashboard screens, team names, several teams per workspace and a record of who changed what are planned and not built; other capabilities are planned unless their component file says otherwise.
 
 Featurix is a feature-management platform that helps teams decide what each user sees. A feature can be switched on or off, targeted by role, individual user, request header, request data attribute, or time window, or released gradually to a percentage of users. Teams organise releases across environments with promotion pipelines and approval gates, keep a full audit history of changes and promotions with export, and manage everything from a dashboard with role-based access. An in-application integration lets applications obtain feature decisions directly. The roadmap items listed in the README are out of scope for v1.
 

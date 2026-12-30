@@ -20,12 +20,12 @@ test('a workspace that owns a feature flag cannot be deleted, and the 409 names 
   // WHEN the client deletes Payments team
   const refused = await request.delete(path);
 
-  // THEN the response is a 409 problem whose detail names PAY-API, and nothing changes
+  // THEN the response is a 409 problem whose detail names PAY-API (Dev), and nothing changes
   const body = await expectProblem(refused, 409, path);
   expect(body).toMatchObject({
     type: `${PROBLEM_TYPE_BASE}workspace-in-use`,
     title: 'Workspace in use',
-    detail: 'The workspace is in use by these feature flags: PAY-API.',
+    detail: 'The workspace is in use by these feature flags: PAY-API (Dev).',
   });
   const workspaceAfter = await request.get(path);
   expect(workspaceAfter.status()).toBe(200);
@@ -38,7 +38,7 @@ test('a workspace with a feature flag shared into it cannot be deleted, and the 
   flags,
 }) => {
   // SPEC workspaces: W6 (Delete a workspace that has a feature flag shared with it)
-  // GIVEN Payments team owning SHARED-TOGGLE, shared with Search team
+  // GIVEN Payments team owning SHARED-TOGGLE (Dev), shared with Search team
   const workflow = await flags.defaultWorkflow();
   const payments = await flags.workspace('Payments team', workflow.id);
   const search = await flags.workspace('Search team', workflow.id);
@@ -51,15 +51,15 @@ test('a workspace with a feature flag shared into it cannot be deleted, and the 
   // WHEN the client deletes Search team
   const refused = await request.delete(searchPath);
 
-  // THEN the response is a 409 problem whose detail names SHARED-TOGGLE, and Search team still exists
+  // THEN the response is a 409 problem whose detail names SHARED-TOGGLE (Dev), and Search team still exists
   const body = await expectProblem(refused, 409, searchPath);
-  expect(body.detail).toBe('The workspace is in use by these feature flags: SHARED-TOGGLE.');
+  expect(body.detail).toBe('The workspace is in use by these feature flags: SHARED-TOGGLE (Dev).');
   expect((await request.get(searchPath)).status()).toBe(200);
 });
 
 test('the refusal names every blocking flag, owned and shared alike, in name order', async ({ request, flags }) => {
   // SPEC workspaces: W5, W6. A flag Search team owns and a flag shared into it both block its deletion.
-  // GIVEN Search team owning OMEGA-TOGGLE and ALPHA-TOGGLE, and Payments team owning MID-TOGGLE shared with Search team
+  // GIVEN Search team owning OMEGA-TOGGLE and ALPHA-TOGGLE (Dev), and Payments team owning MID-TOGGLE shared with Search team
   const workflow = await flags.defaultWorkflow();
   const payments = await flags.workspace('Payments team', workflow.id);
   const search = await flags.workspace('Search team', workflow.id);
@@ -78,14 +78,14 @@ test('the refusal names every blocking flag, owned and shared alike, in name ord
   // THEN the detail names all three flags, in name order, and Search team still exists
   const body = await expectProblem(refused, 409, searchPath);
   expect(body.detail).toBe(
-    'The workspace is in use by these feature flags: ALPHA-TOGGLE, MID-TOGGLE, OMEGA-TOGGLE.',
+    'The workspace is in use by these feature flags: ALPHA-TOGGLE (Dev), MID-TOGGLE (Dev), OMEGA-TOGGLE (Dev).',
   );
   expect((await request.get(searchPath)).status()).toBe(200);
 });
 
 test('a stale If-Match is reported before the in-use refusal', async ({ request, flags }) => {
   // SPEC workspaces: W7 (a stale tag is reported before the in-use refusal)
-  // GIVEN Payments team owning PAY-API, with its ETag advanced to "2" by an update with If-Match "1"
+  // GIVEN Payments team owning PAY-API (Dev), with its ETag advanced to "2" by an update with If-Match "1"
   const workflow = await flags.defaultWorkflow();
   const payments = await flags.workspace('Payments team', workflow.id);
   const created = await flags.postFlag(flagBody({ name: 'PAY-API', workspaceId: payments.id }));

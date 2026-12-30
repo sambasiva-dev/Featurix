@@ -20,9 +20,12 @@ class WorkspaceAnonymousAccessIT extends AbstractSecurityIT {
     }
 
     @Test
-    @DisplayName("I-56 workspaces: write with a valid token succeeds")
+    @DisplayName("I-56 workspaces: a write with an administrator token succeeds, one without a grant is refused")
     void writeWithValidTokenReturns201() {
-        Reply created = postAs(tokens.noRoles(), WORKSPACES, workspaceBody());
+        String body = workspaceBody();
+        assertForbidden(postAs(tokens.noRoles(), WORKSPACES, body), WORKSPACES);
+
+        Reply created = postAs(tokens.admin(), WORKSPACES, body);
 
         assertEquals(201, created.status(), created.text());
     }

@@ -118,7 +118,7 @@ class SecurityLoggingIT extends AbstractSecurityIT {
 
         assertEquals(403, reply.status());
         assertTrue(events().stream().anyMatch(
-                        event -> event.getFormattedMessage().contains("reason=missing role featurix-admin")),
+                        event -> event.getFormattedMessage().contains("reason=not an administrator")),
                 () -> "no forbidden WARN in " + events().stream().map(ILoggingEvent::getFormattedMessage).toList());
         assertNoSegmentLogged(token);
     }

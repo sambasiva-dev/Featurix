@@ -27,24 +27,24 @@ class AuthorizationIT extends AbstractSecurityIT {
     }
 
     @Test
-    @DisplayName("I-21 token without roles reads and writes other resources")
-    void i21TokenWithoutRolesReadsAndWritesOtherResources() {
-        Reply created = postAs(tokens.noRoles(), PATH, "{\"name\":\"Sandbox\"}");
+    @DisplayName("I-21 token without roles reads but cannot write environments")
+    void i21TokenWithoutRolesReadsButCannotWriteEnvironments() {
+        Reply denied = postAs(tokens.noRoles(), PATH, "{\"name\":\"Sandbox\"}");
 
-        assertEquals(201, created.status(), created.text());
-        assertTrue(created.json().path("id").asString().length() > 0);
+        assertForbidden(denied, PATH);
         assertEquals(200, getAs(tokens.noRoles(), "/api/v1/features").status());
+        assertEquals(200, getAs(tokens.noRoles(), PATH).status());
     }
 
     @Test
-    @DisplayName("I-22 token without roles deletes an unused environment")
-    void i22TokenWithoutRolesDeletesAnUnusedEnvironment() {
+    @DisplayName("I-22 token without roles cannot delete an unused environment")
+    void i22TokenWithoutRolesCannotDeleteAnEnvironment() {
         String id = adminEnvironment("Scratch");
 
-        Reply deleted = deleteAs(tokens.noRoles(), PATH + "/" + id);
+        Reply denied = deleteAs(tokens.noRoles(), PATH + "/" + id);
 
-        assertEquals(204, deleted.status());
-        assertEquals(404, get(PATH + "/" + id).status());
+        assertForbidden(denied, PATH + "/" + id);
+        assertEquals(200, get(PATH + "/" + id).status());
     }
 
     @Test

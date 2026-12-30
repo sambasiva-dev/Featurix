@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
  * R2DBC repository for feature flags. {@code save} follows the {@code @Version} rule: a new row (version zero) is
@@ -22,6 +23,7 @@ public interface FeatureFlagRepository extends ReactiveCrudRepository<FeatureFla
      *
      * @param name stored uppercase name
      * @param excludedId identifier of the flag being written, or {@code null} for a create
+     * @param environmentId environment of the flag being written: names only clash within one environment
      * @param targets workspaces whose view is checked, non-empty
      * @return the holding flags with the target that sees them, empty when no target sees the name
      */
@@ -30,28 +32,60 @@ public interface FeatureFlagRepository extends ReactiveCrudRepository<FeatureFla
             FROM feature_flags f
             JOIN workspaces w ON w.id IN (:targets)
             WHERE f.name = :name
+              AND f.environment_id = :environmentId
               AND (CAST(:excludedId AS uuid) IS NULL OR f.id <> CAST(:excludedId AS uuid))
               AND (f.workspace_id = w.id
                    OR EXISTS (SELECT 1 FROM feature_flag_shares s
                               WHERE s.feature_flag_id = f.id AND s.workspace_id = w.id))
             """)
-    Flux<VisibleFlag> findVisibleNameHolders(String name, UUID excludedId, Collection<UUID> targets);
+    Flux<VisibleFlag> findVisibleNameHolders(String name, UUID excludedId, UUID environmentId,
+            Collection<UUID> targets);
 
     /**
-     * Returns the distinct stored names a workspace uses: the names of the flags it owns and of the flags shared into it.
-     * Ordered by name in binary code-point order, so the order is the same on every database collation.
+     * Returns the distinct (name, environment) pairs a workspace uses: the flags it owns and the flags shared into it,
+     * each with the current name of its environment. Ordered in binary code-point order, so the order is the same on
+     * every database collation.
      *
      * @param workspaceId workspace identifier
-     * @return one entry per distinct name, in name order
+     * @return one entry per distinct pair, in name then environment order
      */
     @Query("""
-            SELECT f.name FROM feature_flags f
+            SELECT f.name AS name, e.name AS qualifier
+            FROM feature_flags f
+            JOIN environments e ON e.id = f.environment_id
             WHERE f.workspace_id = :workspaceId
                OR f.id IN (SELECT s.feature_flag_id FROM feature_flag_shares s WHERE s.workspace_id = :workspaceId)
-            GROUP BY f.name
-            ORDER BY f.name COLLATE "C"
+            GROUP BY f.name, e.name
+            ORDER BY f.name COLLATE "C", e.name COLLATE "C"
             """)
-    Flux<String> findNamesUsingWorkspace(UUID workspaceId);
+    Flux<FlagUsage> findUsageOfWorkspace(UUID workspaceId);
+
+    /**
+     * Returns the flags that live in an environment, each with the current name of its owning workspace, so a refusal to
+     * delete the environment can name them. Ordered in binary code-point order.
+     *
+     * @param environmentId environment identifier
+     * @return one entry per distinct (name, owning workspace) pair
+     */
+    @Query("""
+            SELECT f.name AS name, w.name AS qualifier
+            FROM feature_flags f
+            JOIN workspaces w ON w.id = f.workspace_id
+            WHERE f.environment_id = :environmentId
+            GROUP BY f.name, w.name
+            ORDER BY f.name COLLATE "C", w.name COLLATE "C"
+            """)
+    Flux<FlagUsage> findUsageOfEnvironment(UUID environmentId);
+
+    /**
+     * Reads where one flag lives, for the access check of an update: its environment and its owning workspace. Shares
+     * are not read. No rule lives here.
+     *
+     * @param id feature flag identifier
+     * @return the placement, empty when no flag has the identifier
+     */
+    @Query("SELECT environment_id, workspace_id FROM feature_flags WHERE id = :id")
+    Mono<FlagPlacement> findPlacementById(UUID id);
 
     /**
      * Returns every flag a workspace sees, owned or shared in, with all shares of each returned flag, in one statement.
@@ -62,9 +96,11 @@ public interface FeatureFlagRepository extends ReactiveCrudRepository<FeatureFla
      * @return flat rows for the mapper to group by flag
      */
     @Query("""
-            SELECT f.id, f.workspace_id, f.name, f.description, f.type, f.value, f.status, f.version,
-                   f.created_at, f.updated_at, s.workspace_id AS shared_workspace_id, s.position AS share_position
+            SELECT f.id, f.workspace_id, f.environment_id, en.name AS environment_name, f.name, f.description, f.type,
+                   f.value, f.status, f.version, f.created_at, f.updated_at,
+                   s.workspace_id AS shared_workspace_id, s.position AS share_position
             FROM feature_flags f
+            JOIN environments en ON en.id = f.environment_id
             LEFT JOIN feature_flag_shares s ON s.feature_flag_id = f.id
             WHERE f.id IN (SELECT id FROM feature_flags WHERE workspace_id = :workspaceId
                            UNION
@@ -81,9 +117,11 @@ public interface FeatureFlagRepository extends ReactiveCrudRepository<FeatureFla
      * @return flat rows for the mapper; empty when no flag has the identifier
      */
     @Query("""
-            SELECT f.id, f.workspace_id, f.name, f.description, f.type, f.value, f.status, f.version,
-                   f.created_at, f.updated_at, s.workspace_id AS shared_workspace_id, s.position AS share_position
+            SELECT f.id, f.workspace_id, f.environment_id, en.name AS environment_name, f.name, f.description, f.type,
+                   f.value, f.status, f.version, f.created_at, f.updated_at,
+                   s.workspace_id AS shared_workspace_id, s.position AS share_position
             FROM feature_flags f
+            JOIN environments en ON en.id = f.environment_id
             LEFT JOIN feature_flag_shares s ON s.feature_flag_id = f.id
             WHERE f.id = :id
             ORDER BY s.position

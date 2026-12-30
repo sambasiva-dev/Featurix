@@ -61,7 +61,8 @@ class ProfileAuthenticationIT {
                 "--FEATURIX_DB_PASSWORD=" + POSTGRES.getPassword(),
                 "--featurix.security.issuer=https://idp.example/featurix",
                 "--featurix.security.audience=" + TestTokens.AUDIENCE,
-                "--featurix.security.tenant-id=" + TestTokens.TENANT));
+                "--featurix.security.tenant-id=" + TestTokens.TENANT,
+                "--featurix.security.identity-claim=" + TestTokens.IDENTITY_CLAIM));
         args.addAll(extra);
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(FeaturixApiApplication.class)
                 .web(WebApplicationType.REACTIVE)

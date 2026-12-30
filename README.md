@@ -108,7 +108,15 @@ curl -s -X POST http://localhost:8081/featurix/token \
 | `featurix-reader-client` | valid, without `featurix-admin` (403 on role writes, 200 elsewhere) |
 | `featurix-wrong-audience-client`, `featurix-wrong-tenant-client` | rejected with 401 |
 
-`GET /actuator/health` needs no token. The API refuses to start without `FEATURIX_SECURITY_ISSUER`, `FEATURIX_SECURITY_AUDIENCE` and `FEATURIX_SECURITY_TENANT_ID`; the `local` Spring profile supplies dev values that match the compose mock.
+`GET /actuator/health` needs no token. The API refuses to start without `FEATURIX_SECURITY_ISSUER`, `FEATURIX_SECURITY_AUDIENCE`, `FEATURIX_SECURITY_TENANT_ID` and `FEATURIX_SECURITY_IDENTITY_CLAIM`; the `local` Spring profile supplies dev values that match the compose mock.
+
+#### Users, roles and who may write
+
+- `FEATURIX_SECURITY_IDENTITY_CLAIM` (`featurix.security.identity-claim`) is required and has no default. It names the token claim that identifies a registered user, matched exactly (case-sensitive). Use an immutable, tenant-unique claim such as `oid` or `sub`, never an editable display name or an unverified email.
+- `featurix.security.bootstrap-role` (default `featurix-admin`) is permanent break-glass: a token whose roles claim is a collection containing that value always acts as an administrator, with no user lookup. Anyone who can mint that role holds it, so protect the issuer.
+- First administrator: with a bootstrap token, `POST /api/v1/users` with the identity, then `PUT /api/v1/users/{id}/assignments/{adminRoleId}/environments/{environmentId}` to assign `Admin`.
+- Breaking changes for callers: feature flags now require `environmentId` (responses show `environment {id, name}`), and writes return `403` without the grant: flags need `Manage-Flag` to create and `Edit-Flag` or `Manage-Flag` to update on the flag's environment; roles, users, assignments, environments and workflows need an administrator. Workspace writes now also need a grant (**breaking** for callers that wrote workspaces with an unprivileged token): create, edit and delete, and every team write, need an administrator or a direct `Manage-Workspace`; a `Manage-Workspace` held through a workspace team grants nothing. Reads stay open.
+- Workspace teams: each workspace has exactly one team of (user, role, environment) assignments, read with `GET /api/v1/workspaces/{id}/team` and changed with `PUT`/`DELETE /api/v1/workspaces/{id}/team/assignments/{userId}/{roleId}/environments/{environmentId}`. A team assignment grants rights only for flags owned by that workspace (create with `Manage-Flag`, update with `Edit-Flag`); the `Admin` role cannot be assigned through a team (`409`). A team exists only to manage feature flags on specific environments: writing a team needs an administrator or a direct `Manage-Workspace`, and `GET /team` follows the user-read rule, so a team-only `Manage-Workspace` holder gets `403` on both. No new configuration is added.
 
 ### Preferred Way of Writing Code
 

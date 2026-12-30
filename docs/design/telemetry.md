@@ -20,3 +20,13 @@ Append only. Unmeasured figures are marked TARGET or Pending.
 | Feature flag list, 200 rows, filtered, p95 | _pending_ | TARGET < 150 ms (PROPOSED, not agreed; not run) | none | 2026-12-28 |
 | Feature flag create, p95 | _pending_ | TARGET < 100 ms (PROPOSED, not agreed; not run) | none | 2026-12-28 |
 | Feature flag update with a share add into a contended workspace, p95 | _pending_ | TARGET < 250 ms (PROPOSED, not agreed; not run) | none | 2026-12-28 |
+| Java tests after user-access-control (251 core, 89 persistence, 366 API unit, 458 API integration) | 1,164 run, 0 failed | Observed (figures from user-access-control tasks.md 12.4, `./mvnw verify` reported by the apply session; not re-run here) | 0.1.0-SNAPSHOT, local, Testcontainers `postgres:16-alpine` | 2026-12-30 |
+| Access lookup per guarded write or user read | one indexed statement (reasoned, not measured) | TARGET; baseline from performance-test, caching deferred (Q17) | none | 2026-12-30 |
+| Guarded write latency including the lookup, p95 | _pending_ | TARGET, no value agreed; not run | none | 2026-12-30 |
+| Registered users (unpaged `GET /api/v1/users`) | unknown | TARGET (sizing open question) | none | 2026-12-30 |
+| Java tests after workspace-teams (260 core, 101 persistence, 392 API unit, 494 API integration) | 1,247 run, 0 failed, 0 skipped | Observed (figures from workspace-teams tasks.md 12.5, reported by the apply session; not re-run here) | 0.1.0-SNAPSHOT, local, Testcontainers `postgres:16-alpine` | 2026-12-30 |
+| Playwright end-to-end after the workspace gate (existing specs) | 84 passed default project, 69 passed fresh project | Observed (figures from workspace-teams tasks.md 12.4; the new `workspace-teams.spec.ts` is not in that count) | local | 2026-12-30 |
+| Access lookup per guarded request, now with a team branch (`UNION ALL`) | one indexed statement, rows bounded by assignments times eight responsibilities (reasoned, not measured) | TARGET; baseline from workspace-teams `performance-test.md`, k6 not run; caching deferred (Q17) | none | 2026-12-30 |
+| Team-only flag update (body buffered up to 256 KB, parsed twice), p95 | _pending_ | TARGET, no value agreed; not run | none | 2026-12-30 |
+| Workspace write and team route latency, p95 | _pending_ | TARGET, no value agreed; not run | none | 2026-12-30 |
+| Users per workspace team and number of workspaces (unpaged `GET .../team`) | unknown | TARGET (sizing open question, owner Sambasiva Reddy) | none | 2026-12-30 |

@@ -18,6 +18,7 @@ import org.springframework.data.relational.core.mapping.Table;
  *
  * @param id primary key, a UUIDv7 assigned by the caller
  * @param workspaceId owning workspace
+ * @param environmentId environment the flag lives in; fixed when the flag is created
  * @param name stored uppercase name
  * @param description stored description, exactly as submitted
  * @param type stored type name
@@ -31,6 +32,7 @@ import org.springframework.data.relational.core.mapping.Table;
 public record FeatureFlagEntity(
         @Id UUID id,
         @Column("workspace_id") UUID workspaceId,
+        @Column("environment_id") UUID environmentId,
         String name,
         String description,
         String type,

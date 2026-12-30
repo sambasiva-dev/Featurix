@@ -1,0 +1,117 @@
+databaseChangeLog:
+  # File number 006 is the sixth changelog file; changeset numbers 015 and 016 are its changesets (010 to 014 belong to
+  # 005-create-roles.yaml, so numbering continues from there). The difference is intentional.
+  #
+  # Order is part of the contract: users first, then the assignments that refer to users, roles and environments.
+  # Rolling back runs in reverse: 016 drops user_role_assignments, 015 drops users. That removes every user and
+  # assignment, including ones created after release.
+  #
+  # An assignment names its role and environment by identifier, never by name, so renaming either keeps every
+  # assignment. All three foreign keys cascade, so deleting a user, role or environment removes its assignments and
+  # nothing else.
+
+  - changeSet:
+      id: 015-create-users
+      author: featurix
+      changes:
+        - createTable:
+            tableName: users
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_users
+                    nullable: false
+              - column:
+                  name: identity
+                  type: text
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: "Identity uniqueness is exact; case and padding count, as the claim value arrives in the token."
+            sql: CREATE UNIQUE INDEX ux_users_identity ON users (identity)
+        - sql:
+            comment: >-
+              The identity rules the API enforces, repeated so the database refuses a bad identity from any writer
+              (at most 255 characters and at least one non-space character).
+            sql: |-
+              ALTER TABLE users ADD CONSTRAINT ck_users_identity
+                CHECK (char_length(identity) <= 255 AND identity ~ '[^[:space:]]')
+      rollback:
+        - dropTable:
+            tableName: users
+
+  - changeSet:
+      id: 016-create-user-role-assignments
+      author: featurix
+      changes:
+        - createTable:
+            tableName: user_role_assignments
+            columns:
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: environment_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: user_role_assignments
+            columnNames: user_id, role_id, environment_id
+            constraintName: pk_user_role_assignments
+        - addForeignKeyConstraint:
+            baseTableName: user_role_assignments
+            baseColumnNames: user_id
+            constraintName: fk_user_role_assignments_user
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: user_role_assignments
+            baseColumnNames: role_id
+            constraintName: fk_user_role_assignments_role
+            referencedTableName: roles
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: user_role_assignments
+            baseColumnNames: environment_id
+            constraintName: fk_user_role_assignments_environment
+            referencedTableName: environments
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: user_role_assignments
+            indexName: ix_user_role_assignments_role
+            columns:
+              - column:
+                  name: role_id
+        - createIndex:
+            tableName: user_role_assignments
+            indexName: ix_user_role_assignments_environment
+            columns:
+              - column:
+                  name: environment_id
+      rollback:
+        - dropTable:
+            tableName: user_role_assignments

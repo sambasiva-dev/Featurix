@@ -23,6 +23,7 @@ class FeatureFlagMapperTest {
     private static final UUID FLAG_A = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static final UUID FLAG_B = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     private static final UUID OWNER = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID ENV = UUID.fromString("66666666-6666-6666-6666-666666666666");
     private static final UUID SEARCH = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID BILLING = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -50,25 +51,27 @@ class FeatureFlagMapperTest {
     }
 
     /**
-     * MAP-02: the response has exactly the ten properties, with no version, and the value is a parsed tree rather than
+     * MAP-02: the response has exactly the eleven properties, with no version, and the value is a parsed tree rather than
      * text.
      */
     @Test
-    void storedFlagMapsToExactlyTheTenPropertiesWithTheValueAsATree() {
+    void storedFlagMapsToExactlyTheElevenPropertiesWithTheValueAsATree() {
         FeatureFlag flag = FeatureFlag.fromJson(JSON.readTree("{\"name\":\"payments-api\","
-                + "\"description\":\"Payments API toggle\",\"workspaceId\":\"" + OWNER + "\","
+                + "\"description\":\"Payments API toggle\",\"workspaceId\":\"" + OWNER + "\",\"environmentId\":\"" + ENV + "\","
                 + "\"sharedWorkspaces\":[\"" + SEARCH + "\"],\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true},"
                 + "\"status\":true}"));
-        StoredFeatureFlag stored = new StoredFeatureFlag(FLAG_A, flag, 3L, CREATED, UPDATED);
+        StoredFeatureFlag stored = new StoredFeatureFlag(FLAG_A, flag, "Dev", 3L, CREATED, UPDATED);
 
         FeatureFlagResponse response = mapper.toResponse(stored);
 
-        assertEquals(List.of("id", "name", "description", "workspaceId", "sharedWorkspaces", "type", "value",
+        assertEquals(List.of("id", "name", "description", "workspaceId", "environment", "sharedWorkspaces", "type", "value",
                 "status", "createdAt", "updatedAt"), componentNames(FeatureFlagResponse.class));
         assertEquals(FLAG_A, response.id());
         assertEquals("PAYMENTS-API", response.name());
         assertEquals("Payments API toggle", response.description());
         assertEquals(OWNER, response.workspaceId());
+        assertEquals(ENV, response.environment().id());
+        assertEquals("Dev", response.environment().name());
         assertEquals(List.of(SEARCH), response.sharedWorkspaces());
         assertEquals("BOOLEAN", response.type());
         assertEquals(JSON.readTree("{\"enabled\":true}"), response.value());
@@ -78,7 +81,7 @@ class FeatureFlagMapperTest {
     }
 
     private static FeatureFlagRow row(UUID id, String name, UUID sharedWorkspace, Integer position) {
-        return new FeatureFlagRow(id, OWNER, name, "description", "BOOLEAN",
+        return new FeatureFlagRow(id, OWNER, ENV, "Dev", name, "description", "BOOLEAN",
                 Json.of("{\"enabled\": true}"), false, 1L, CREATED, UPDATED, sharedWorkspace, position);
     }
 

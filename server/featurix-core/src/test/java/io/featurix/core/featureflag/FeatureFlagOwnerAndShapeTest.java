@@ -105,13 +105,39 @@ class FeatureFlagOwnerAndShapeTest {
         }
 
         FeatureFlagValidationException exception = assertThrows(FeatureFlagValidationException.class,
-                () -> new FeatureFlag("payments-api", "Payments API toggle", FeatureFlagRequests.OWNER, fiftyOne,
+                () -> new FeatureFlag("payments-api", "Payments API toggle", FeatureFlagRequests.OWNER, FeatureFlagRequests.ENVIRONMENT, fiftyOne,
                         FeatureFlagType.BOOLEAN, FeatureFlagValue.of(FeatureFlagType.BOOLEAN,
                                 FeatureFlagRequests.json("{\"enabled\":true}")), false));
 
         assertFieldViolation(exception.violations(), "sharedWorkspaces");
         assertTrue(exception.violations().stream()
                 .anyMatch(violation -> violation.code().equals(FieldViolation.INVALID_LENGTH)));
+    }
+
+    @Test
+    void environmentIdIsRequiredAndMustBeAUuid() {
+        String withoutEnvironment = FeatureFlagRequests.booleanBody("")
+                .replace(",\"environmentId\":\"" + FeatureFlagRequests.ENVIRONMENT + "\"", "");
+        assertFieldCode(FeatureFlagRequests.rejectedBody(withoutEnvironment), "environmentId",
+                FieldViolation.REQUIRED);
+        assertFieldCode(FeatureFlagRequests.rejectedBody(FeatureFlagRequests.booleanBody("")
+                .replace("\"" + FeatureFlagRequests.ENVIRONMENT + "\"", "null")), "environmentId",
+                FieldViolation.REQUIRED);
+        assertFieldCode(FeatureFlagRequests.rejectedBody(FeatureFlagRequests.booleanBody("")
+                .replace("\"" + FeatureFlagRequests.ENVIRONMENT + "\"", "\"not-a-uuid\"")), "environmentId",
+                FieldViolation.INVALID);
+        assertFieldCode(FeatureFlagRequests.rejectedBody(FeatureFlagRequests.booleanBody("")
+                .replace("\"" + FeatureFlagRequests.ENVIRONMENT + "\"", "5")), "environmentId",
+                FieldViolation.INVALID);
+        assertEquals(FeatureFlagRequests.ENVIRONMENT,
+                FeatureFlagRequests.acceptedBody(FeatureFlagRequests.booleanBody("")).environmentId());
+    }
+
+    @Test
+    void environmentIsNotAcceptedAsAProperty() {
+        assertFieldCode(FeatureFlagRequests.rejectedBody(FeatureFlagRequests.booleanBody(
+                ",\"environment\":{\"id\":\"" + FeatureFlagRequests.ENVIRONMENT + "\"}")), "environment",
+                FieldViolation.UNKNOWN_PROPERTY);
     }
 
     private static String shares(List<UUID> ids) {

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import io.featurix.featureflag.dto.FeatureFlagResponse;
+import io.featurix.featureflag.dto.FlagEnvironmentResponse;
 import io.featurix.featureflag.repository.FeatureFlagRow;
 import io.featurix.featureflag.service.StoredFeatureFlag;
 import org.mapstruct.Mapper;
@@ -36,6 +37,8 @@ public abstract class FeatureFlagMapper {
     @Mapping(target = "name", source = "flag.name")
     @Mapping(target = "description", source = "flag.description")
     @Mapping(target = "workspaceId", source = "flag.workspaceId")
+    @Mapping(target = "environment", expression = "java(new FlagEnvironmentResponse(stored.flag().environmentId(), "
+            + "stored.environmentName()))")
     @Mapping(target = "sharedWorkspaces", source = "flag.sharedWorkspaces")
     @Mapping(target = "type", expression = "java(stored.flag().type().wireName())")
     @Mapping(target = "value", expression = "java(stored.flag().value().node())")
@@ -71,7 +74,8 @@ public abstract class FeatureFlagMapper {
                 .sorted((left, right) -> Integer.compare(left.sharePosition(), right.sharePosition()))
                 .forEach(row -> shares.add(row.sharedWorkspaceId()));
         JsonNode value = MAPPER.readTree(first.value().asString());
-        return new FeatureFlagResponse(first.id(), first.name(), first.description(), first.workspaceId(), shares,
+        return new FeatureFlagResponse(first.id(), first.name(), first.description(), first.workspaceId(),
+                new FlagEnvironmentResponse(first.environmentId(), first.environmentName()), shares,
                 first.type(), value, first.status(), first.createdAt(), first.updatedAt());
     }
 }

@@ -18,6 +18,13 @@ export const CLIENTS = {
   wrongAudience: 'featurix-wrong-audience-client',
   /** Signed by the issuer but for another tenant: the API must answer 401. */
   wrongTenant: 'featurix-wrong-tenant-client',
+  // user-access-control: tokens that carry the identity claim `oid` and no featurix-admin role. The oid values are
+  // defined in docker/mock-oauth2-server/config.json and registered by the journeys themselves (support/access.ts).
+  userDev: 'featurix-user-dev-client',
+  userDevUpper: 'featurix-user-dev-upper-client',
+  userManager: 'featurix-user-manager-client',
+  userStoredAdmin: 'featurix-user-stored-admin-client',
+  userUnregistered: 'featurix-user-unregistered-client',
 } as const;
 
 export type ClientKey = keyof typeof CLIENTS;

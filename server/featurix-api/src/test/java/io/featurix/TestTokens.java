@@ -33,6 +33,8 @@ public final class TestTokens {
     public static final String AUDIENCE = "featurix-api";
     /** Tenant the API accepts in tests. */
     public static final String TENANT = "11111111-1111-1111-1111-111111111111";
+    /** Name of the claim the tests configure as the user identity claim. */
+    public static final String IDENTITY_CLAIM = "oid";
     /** Authority that allows role writes. */
     public static final String ADMIN_ROLE = "featurix-admin";
 
@@ -159,6 +161,18 @@ public final class TestTokens {
      */
     public String withRoles(String... roles) {
         return spec().roles(roles).sign();
+    }
+
+    /**
+     * Returns a valid token without roles that carries one identity claim, so a registered user can be matched.
+     * Every other claim keeps its default value.
+     *
+     * @param claimName name of the identity claim, such as {@code oid}
+     * @param value identity value, passed through unchanged
+     * @return signed token
+     */
+    public String withIdentity(String claimName, String value) {
+        return spec().claim(claimName, value).sign();
     }
 
     /**

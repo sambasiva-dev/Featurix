@@ -7,13 +7,15 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Raised when an environment cannot be deleted because one or more workflows still include it. The workflow names
- * are carried so the refusal can say which workflows to change first.
+ * Raised when an environment cannot be deleted because workflows still include it or feature flags still live in it.
+ * The names are carried so the refusal can say what to change first: workflow names, and feature flag names each
+ * qualified by the workspace that owns the flag, such as {@code PAYMENTS-API (Payments team)}.
  */
 public class EnvironmentInUseException extends FeaturixDomainException {
 
     private final UUID environmentId;
     private final List<String> workflowNames;
+    private final List<String> flagNames;
 
     /**
      * Creates the exception.
@@ -22,9 +24,21 @@ public class EnvironmentInUseException extends FeaturixDomainException {
      * @param workflowNames names of the workflows that include it, ordered by name
      */
     public EnvironmentInUseException(UUID environmentId, List<String> workflowNames) {
-        super("Environment " + Objects.requireNonNull(environmentId, "environmentId") + " is used by workflows");
+        this(environmentId, workflowNames, List.of());
+    }
+
+    /**
+     * Creates the exception for workflows and feature flags together.
+     *
+     * @param environmentId environment that is still in use
+     * @param workflowNames names of the workflows that include it, ordered by name; may be empty
+     * @param flagNames qualified names of the feature flags that live in it, ordered by name; may be empty
+     */
+    public EnvironmentInUseException(UUID environmentId, List<String> workflowNames, List<String> flagNames) {
+        super("Environment " + Objects.requireNonNull(environmentId, "environmentId") + " is in use");
         this.environmentId = environmentId;
         this.workflowNames = List.copyOf(workflowNames);
+        this.flagNames = List.copyOf(flagNames);
     }
 
     /**
@@ -43,5 +57,14 @@ public class EnvironmentInUseException extends FeaturixDomainException {
      */
     public List<String> workflowNames() {
         return workflowNames;
+    }
+
+    /**
+     * Returns the qualified names of the feature flags that live in the environment.
+     *
+     * @return flag names as {@code NAME (Workspace)}, ordered by name; empty when only workflows block
+     */
+    public List<String> flagNames() {
+        return flagNames;
     }
 }

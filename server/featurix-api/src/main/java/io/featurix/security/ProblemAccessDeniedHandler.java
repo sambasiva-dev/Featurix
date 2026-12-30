@@ -11,7 +11,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Answers an authenticated caller who lacks the needed authority with a 403 {@code application/problem+json} body and
- * no {@code WWW-Authenticate} challenge. One WARN line records the request id, method, path and the reason; neither
+ * no {@code WWW-Authenticate} challenge. The reason is the one a manager or filter stored on the exchange with
+ * {@link Denial}, or {@link FailureReason#NOT_AN_ADMINISTRATOR} when none was stored. One WARN line records the
+ * request id, method, path and the reason; neither
  * the token nor the exception text is logged or returned.
  */
 public final class ProblemAccessDeniedHandler implements ServerAccessDeniedHandler {
@@ -33,7 +35,7 @@ public final class ProblemAccessDeniedHandler implements ServerAccessDeniedHandl
     public Mono<Void> handle(ServerWebExchange exchange, AccessDeniedException denied) {
         LOGGER.warn("Request forbidden requestId={} method={} path={} reason={}", exchange.getRequest().getId(),
                 exchange.getRequest().getMethod(), exchange.getRequest().getPath().value(),
-                FailureReasonMapper.reasonFor(denied).text());
+                Denial.reasonFor(exchange, denied).text());
         return writer.write(exchange, ProblemFactory.forbidden(exchange), null);
     }
 }

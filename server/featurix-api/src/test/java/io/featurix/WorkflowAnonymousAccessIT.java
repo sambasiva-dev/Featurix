@@ -17,9 +17,9 @@ class WorkflowAnonymousAccessIT extends AbstractSecurityIT {
     }
 
     @Test
-    @DisplayName("I-61 workflows: write with a valid token succeeds")
+    @DisplayName("I-61 workflows: write with an administrator token succeeds")
     void writeWithValidTokenReturns201() {
-        Reply created = postAs(tokens.noRoles(), WORKFLOWS, body());
+        Reply created = postAs(tokens.admin(), WORKFLOWS, body());
 
         assertEquals(201, created.status(), created.text());
     }

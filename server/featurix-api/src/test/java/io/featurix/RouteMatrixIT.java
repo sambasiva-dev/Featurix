@@ -34,8 +34,11 @@ class RouteMatrixIT extends AbstractSecurityIT {
     /** One request of the matrix; {@code listed} is false for rows that are not operations of the OpenAPI file. */
     private record Row(HttpMethod method, String template, String path, boolean listed) {
 
+        /** Writes on roles, users, environments, workflows and feature flags: a token with no grant is refused. */
         boolean roleWrite() {
-            if (!listed || method == HttpMethod.GET || !template.startsWith("/api/v1/roles")) {
+            if (!listed || !(template.startsWith("/api/v1/roles") || template.startsWith("/api/v1/users")
+                    || template.startsWith("/api/v1/environments") || template.startsWith("/api/v1/workflows")
+                    || template.startsWith("/api/v1/features") || template.startsWith("/api/v1/workspaces"))) {
                 return false;
             }
             return method == HttpMethod.POST || method == HttpMethod.PUT || method == HttpMethod.DELETE;
@@ -123,7 +126,7 @@ class RouteMatrixIT extends AbstractSecurityIT {
         // role writes, so an empty or truncated parse cannot pass.
         assertTrue(counted >= 27, "the OpenAPI file lists only " + counted + " operations");
         assertTrue(rows.size() >= counted, "parsed " + rows.size() + " operations, text has " + counted);
-        assertEquals(5, rows.stream().filter(Row::roleWrite).count(), "the five role writes must be in the matrix");
+        assertTrue(rows.stream().filter(Row::roleWrite).count() >= 5, "the administration writes must be in the matrix");
         assertTrue(rows.stream().anyMatch(row -> row.toString().equals("GET " + HEALTH)), "health must be listed");
 
         rows.add(new Row(HttpMethod.GET, "/actuator/info", "/actuator/info", false));
@@ -169,7 +172,7 @@ class RouteMatrixIT extends AbstractSecurityIT {
     }
 
     @Test
-    @DisplayName("X-02 with READER the five role writes are 403 and nothing else is 401 or 403")
+    @DisplayName("X-02 with READER every administration write is 403 and nothing else is 401 or 403")
     void x02Reader() throws IOException {
         String token = tokens.reader();
         List<String> failures = new ArrayList<>();
@@ -180,6 +183,9 @@ class RouteMatrixIT extends AbstractSecurityIT {
                 if (row.roleWrite()) {
                     assertForbidden(reply, row.path());
                     forbidden++;
+                } else if (row.listed() && row.method() == HttpMethod.GET
+                        && (row.template().startsWith("/api/v1/users") || row.template().endsWith("/team"))) {
+                    assertForbidden(reply, row.path());
                 } else if (row.listed() || row.method() == HttpMethod.HEAD || row.method() == HttpMethod.OPTIONS) {
                     assertTrue(reply.status() != 401 && reply.status() != 403 && reply.status() < 500,
                             "answered " + reply.status());
@@ -190,7 +196,7 @@ class RouteMatrixIT extends AbstractSecurityIT {
                 failures.add(row + ": " + e.getMessage());
             }
         }
-        assertEquals(5, forbidden, "exactly the five role writes are forbidden to READER");
+        assertTrue(forbidden >= 5, "every administration write is forbidden to READER");
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 

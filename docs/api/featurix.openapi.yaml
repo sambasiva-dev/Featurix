@@ -17,15 +17,21 @@ info:
     default workflow is `Standard Release`. `Global` cannot be created, deleted or renamed through the API; its
     description and default workflow may change. `Standard Release` cannot be deleted while `Global` uses it.
 
-    Roles bundle grants: a grant is one of eight fixed responsibilities held on one environment. Roles and grants are
-    recorded only; they do not decide what a caller may do. Six roles are seeded (`Admin`, `Business-Owner`, `Developer`,
+    Roles bundle grants: a grant is one of eight fixed responsibilities held on one environment. Users are registered by
+    an administrator and assigned roles per environment (`user`, `role`, `environment`); the stored roles decide who may
+    write. Six roles are seeded (`Admin`, `Business-Owner`, `Developer`,
     `Manager`, `Team-Lead`, `Tester`). `Admin` cannot be deleted, renamed or lose grants.
 
     Every `/api/v1` route requires a bearer JWT issued by the configured identity provider (`Authorization: Bearer
-    <token>`); a missing, invalid or expired token is answered `401`. Reading is open to every authenticated caller.
-    The five role writes (create, update and delete a role, add and remove a grant) additionally require the
-    `featurix-admin` role in the token's `roles` claim; without it they are answered `403`. Only
-    `GET /actuator/health` needs no token.
+    <token>`); a missing, invalid or expired token is answered `401`. Reading is open to every authenticated caller,
+    except `GET /api/v1/users/**`, which needs an administrator or `Manage-Workspace` on any environment.
+
+    Writes are answered `403` (before validation and before any lookup) to a valid token without the right:
+    role, user, assignment, environment and workflow writes need an administrator; creating a feature flag needs
+    `Manage-Flag` on the flag's environment, and updating one needs `Edit-Flag` or `Manage-Flag` on the flag's stored
+    environment. Workspace writes stay open to every valid token. An administrator is a user holding the `Admin` role,
+    or a token whose `roles` claim contains the configured bootstrap value (default `featurix-admin`). The caller is
+    identified by the configured identity claim, matched exactly. Only `GET /actuator/health` needs no token.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -42,6 +48,8 @@ tags:
     description: Manage feature flags, each owned by one workspace, optionally shared with others, with a typed value
   - name: Roles
     description: Manage roles and their grants of responsibilities on environments
+  - name: Users
+    description: Register users and assign them roles per environment (administrators)
   - name: Responsibilities
     description: The fixed, read-only list of responsibilities
   - name: Health
@@ -401,6 +409,7 @@ paths:
       operationId: createWorkspace
       summary: Create a workspace
       description: |
+        **BREAKING:** needs an administrator or a direct `Manage-Workspace` grant (`403` otherwise, before validation).
         Creates a workspace that groups feature toggles under a default workflow. The default workflow must exist, and
         the name must be unique ignoring case. `Global` is reserved and may not be used by any other workspace. A
         rejected request stores nothing.
@@ -431,6 +440,8 @@ paths:
                 $ref: '#/components/schemas/Workspace'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -464,6 +475,9 @@ paths:
       operationId: updateWorkspace
       summary: Update a workspace
       description: |
+        **BREAKING:** needs an administrator or a direct `Manage-Workspace` grant (`403` otherwise, before lookup or
+        validation). A `Manage-Workspace` held through a workspace team grants nothing.
+
         Replaces the workspace's `name`, `description` and default workflow. The checks run in this order: the workspace
         must exist, a supplied `If-Match` must match the current version, then the default workflow must exist. Without
         `If-Match`, a concurrent change is retried a bounded number of times before a `409` is returned.
@@ -493,6 +507,8 @@ paths:
                 $ref: '#/components/schemas/Workspace'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -506,6 +522,8 @@ paths:
       operationId: deleteWorkspace
       summary: Delete a workspace
       description: |
+        **BREAKING:** needs an administrator or a direct `Manage-Workspace` grant (`403` otherwise, before lookup). The
+        workspace's team is deleted with it and never blocks the delete.
         Deletes the workspace. Its default workflow is not affected. The seeded `Global` workspace cannot be deleted.
         A workspace that owns a feature flag, or has a feature flag shared into it, is refused with `409` and the
         `detail` names those feature flags; nothing changes. A stale `If-Match` is reported as `412` first.
@@ -516,6 +534,8 @@ paths:
           description: Workspace deleted
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -524,6 +544,89 @@ paths:
           $ref: '#/components/responses/WorkspaceDeleteConflict'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
+
+  /api/v1/workspaces/{workspaceId}/team:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      operationId: getWorkspaceTeam
+      summary: Get the team of a workspace
+      description: |
+        Every workspace has exactly one team: the set of (user, role, environment) assignments held through it. The
+        team has no name, no identifier and no `ETag`. Needs an administrator or a `Manage-Workspace` holder on any
+        environment; a holder of it only through a team gets `403` here. `POST` and `PUT` on this path have no
+        handler (`405`).
+      responses:
+        '200':
+          description: The team, ordered by user identity, then role name, then environment name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          description: This path accepts only `GET`; a team cannot be created or replaced
+  /api/v1/workspaces/{workspaceId}/team/assignments/{userId}/{roleId}/environments/{environmentId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/RoleId'
+      - $ref: '#/components/parameters/EnvironmentId'
+    put:
+      tags: [Workspaces]
+      operationId: addTeamAssignment
+      summary: Add an assignment to a workspace team
+      description: |
+        Needs an administrator or a direct `Manage-Workspace` grant; a `Manage-Workspace` held through a workspace team
+        grants nothing (`403`). Idempotent; no request body. Unknown workspace, user, role or environment is `404`, checked before the rule
+        that the `Admin` role is organization-wide and cannot be assigned through a team (`409`).
+      responses:
+        '200':
+          description: The team with the assignment present
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Workspaces]
+      operationId: removeTeamAssignment
+      summary: Remove an assignment from a workspace team
+      description: |
+        Same access as adding (administrator or direct `Manage-Workspace` only). Idempotent for known parents; an unknown one is `404`. A direct assignment of the user
+        is never touched.
+      responses:
+        '200':
+          description: The team with the assignment absent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/v1/features:
     get:
@@ -563,8 +666,9 @@ paths:
       summary: Create a feature flag
       description: |
         Creates a feature flag owned by `workspaceId`, optionally shared with other workspaces, at version 1 with
-        `status` `false` unless the body sets it. A rejected request stores nothing. A name that the owning workspace or
-        a sharing target already sees is refused with `409`.
+        `status` `false` unless the body sets it, in the environment named by `environmentId`. Needs `Manage-Flag` on that
+        environment. A rejected request stores nothing. A name that the owning workspace or a sharing target already sees
+        in the same environment is refused with `409`. An unknown environment is `400` `UNKNOWN_ENVIRONMENT`.
       requestBody:
         required: true
         content:
@@ -575,6 +679,7 @@ paths:
               name: payments-api
               description: Payments API toggle
               workspaceId: 4d1f7a2e-8b3c-4e5f-9a6b-7c8d9e0f1a2b
+              environmentId: 3fa85f64-5717-4562-b3fc-2c963f66afa6
               sharedWorkspaces: []
               type: BOOLEAN
               value:
@@ -596,6 +701,8 @@ paths:
                 $ref: '#/components/schemas/FeatureFlag'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -632,7 +739,8 @@ paths:
         Replaces the feature flag's fields with a body that follows the create rules, including the sharing and visible-name
         rules. Without `If-Match`, a concurrent change is retried a bounded number of times before `409` is returned. A
         stale `If-Match` is refused with `412` and changes nothing. A malformed `If-Match` is reported as `412` before the
-        feature flag is looked up. Deletion is not offered: `DELETE` on this path answers `405` and changes nothing.
+        feature flag is looked up. Needs `Edit-Flag` or `Manage-Flag` on the flag's stored environment, held directly or through the owning workspace's team. A caller who holds it only through a team may not move the flag: the body's `workspaceId` must be the owner or a workspace whose team also holds the right, and an unusable body is `403` (not `400`) for that caller. The environment
+        cannot change: a different `environmentId` is `400` `ENVIRONMENT_IMMUTABLE`. Deletion is not offered: `DELETE` on this path answers `405` and changes nothing.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -645,6 +753,7 @@ paths:
               name: payments-api
               description: Payments API toggle, updated
               workspaceId: 4d1f7a2e-8b3c-4e5f-9a6b-7c8d9e0f1a2b
+              environmentId: 3fa85f64-5717-4562-b3fc-2c963f66afa6
               sharedWorkspaces: []
               type: BOOLEAN
               value:
@@ -662,6 +771,8 @@ paths:
                 $ref: '#/components/schemas/FeatureFlag'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -909,6 +1020,172 @@ paths:
         '412':
           $ref: '#/components/responses/PreconditionFailed'
 
+  /api/v1/users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: List users
+      description: Needs an administrator or `Manage-Workspace` on any environment. Ordered by identity, unpaged.
+      responses:
+        '200':
+          description: The users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Register a user
+      description: Administrators only. A duplicate identity is `409`. The body is limited to 256 KB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRequest'
+      responses:
+        '201':
+          description: User registered
+          headers:
+            Location:
+              description: URI of the created user
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+
+  /api/v1/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: Get a user
+      description: Needs an administrator or `Manage-Workspace` on any environment.
+      responses:
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Users]
+      operationId: deleteUser
+      summary: Delete a user
+      description: Administrators only. The user's assignments are deleted with it.
+      responses:
+        '204':
+          description: User deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/{userId}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      operationId: listUserAssignments
+      summary: List a user's assignments
+      description: Needs an administrator or `Manage-Workspace` on any environment.
+      responses:
+        '200':
+          description: The assignments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserAssignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/{userId}/assignments/{roleId}/environments/{environmentId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/RoleId'
+      - $ref: '#/components/parameters/EnvironmentId'
+    put:
+      tags: [Users]
+      operationId: addUserAssignment
+      summary: Assign a role to a user on an environment
+      description: Administrators only. Idempotent; no request body.
+      responses:
+        '200':
+          description: User with the assignment present
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Users]
+      operationId: removeUserAssignment
+      summary: Remove an assignment
+      description: Administrators only. Idempotent for a known role and environment; an unknown one is `404`.
+      responses:
+        '200':
+          description: User with the assignment absent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -917,8 +1194,17 @@ components:
       bearerFormat: JWT
       description: |
         A JWT signed by the configured issuer, for the `featurix-api` audience and the configured tenant. The
-        `featurix-admin` value in the `roles` claim allows the role writes.
+        bootstrap value (default `featurix-admin`) in the `roles` claim acts as an administrator; otherwise the identity claim names a stored user.
   parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: Unique identifier of the user
+      schema:
+        type: string
+        format: uuid
+        example: 9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f
     EnvironmentId:
       name: environmentId
       in: path
@@ -1209,7 +1495,7 @@ components:
         `USER-BASED` `{"users": [non-blank strings]}` with duplicates removed; `JWT-CLAIM` `{"claims": [{"name", "value"}]}`
         with duplicates removed; `HTTP-HEADER` `{"name", "value"}`, both non-blank; `REQUEST-BODY` `{"expression"}`, the
         text stored as given and not syntax-checked; `SCHEDULED` `{"cron"}`, a five-field UTC cron expression.
-      required: [name, description, workspaceId, type, value]
+      required: [name, description, workspaceId, environmentId, type, value]
       additionalProperties: false
       properties:
         name:
@@ -1232,6 +1518,13 @@ components:
           format: uuid
           description: Owning workspace. Must exist; Global may own a feature flag.
           example: 4d1f7a2e-8b3c-4e5f-9a6b-7c8d9e0f1a2b
+        environmentId:
+          type: string
+          format: uuid
+          description: |
+            Environment the flag lives in. Required; must exist (`UNKNOWN_ENVIRONMENT`); fixed for the flag's life, so on
+            update it must equal the stored one (`ENVIRONMENT_IMMUTABLE`).
+          example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
         sharedWorkspaces:
           type: array
           maxItems: 50
@@ -1260,7 +1553,7 @@ components:
       type: object
       description: |
         A feature flag as returned by the API. The version behind the `ETag` header is not part of the body.
-      required: [id, name, description, workspaceId, sharedWorkspaces, type, value, status, createdAt, updatedAt]
+      required: [id, name, description, workspaceId, environment, sharedWorkspaces, type, value, status, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -1277,6 +1570,8 @@ components:
           type: string
           format: uuid
           example: 4d1f7a2e-8b3c-4e5f-9a6b-7c8d9e0f1a2b
+        environment:
+          $ref: '#/components/schemas/IdName'
         sharedWorkspaces:
           type: array
           description: Shared workspace identifiers in submitted order; empty when none is shared
@@ -1351,6 +1646,94 @@ components:
           type: string
           description: Current environment name; a rename does not change the role
           example: Dev
+
+    Team:
+      type: object
+      description: The team of one workspace. It has no name, description, identifier, timestamps or `ETag`.
+      required: [workspaceId, assignments]
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamAssignment'
+    TeamAssignment:
+      type: object
+      required: [user, role, environment]
+      properties:
+        user:
+          type: object
+          required: [id, identity]
+          properties:
+            id:
+              type: string
+              format: uuid
+            identity:
+              type: string
+        role:
+          $ref: '#/components/schemas/IdName'
+        environment:
+          $ref: '#/components/schemas/IdName'
+    IdName:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Dev
+
+    UserRequest:
+      type: object
+      required: [identity]
+      additionalProperties: false
+      properties:
+        identity:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Value of the identity claim (for example `oid`). Matched exactly, case-sensitive. Unique.
+          example: 0b9f2c1e-7d5a-4c3b-8e1f-2a3b4c5d6e7f
+
+    UserAssignment:
+      type: object
+      required: [role, environment]
+      properties:
+        role:
+          $ref: '#/components/schemas/IdName'
+        environment:
+          $ref: '#/components/schemas/IdName'
+
+    User:
+      type: object
+      description: A registered user. Users have no `ETag`.
+      required: [id, identity, assignments, effectiveGrants, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        identity:
+          type: string
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserAssignment'
+        effectiveGrants:
+          type: array
+          description: The assigned roles' grants, each on the assigned environment only
+          items:
+            $ref: '#/components/schemas/Grant'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
 
     Grant:
       type: object
@@ -1473,7 +1856,7 @@ components:
             detail: A valid bearer token is required.
             instance: /api/v1/environments
     Forbidden:
-      description: The token is valid but lacks the `featurix-admin` role this write needs; nothing changes
+      description: The token is valid but the caller lacks the right this request needs (administrator, or the flag, user-read, workspace-write or team grant); nothing changes
       content:
         application/problem+json:
           schema:
@@ -1507,7 +1890,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     BadRequest:
-      description: Request validation failed, or the request was malformed, unreadable, used an unsupported content type (a body over 256 KB is `413`)
+      description: Request validation failed (field codes include `UNKNOWN_ENVIRONMENT` and `ENVIRONMENT_IMMUTABLE` on feature flags), or the request was malformed, unreadable, used an unsupported content type (a body over 256 KB is `413`)
       content:
         application/problem+json:
           schema:
@@ -1520,7 +1903,7 @@ components:
             $ref: '#/components/schemas/Error'
     Conflict:
       description: |
-        A name is already in use (environment names are case-sensitive; workflow and workspace names ignore case), or an update
+        A user identity is already registered, a name is already in use (environment names are case-sensitive; workflow and workspace names ignore case), or an update
         without `If-Match` could not be applied because of concurrent changes and can be retried
       content:
         application/problem+json:
@@ -1528,7 +1911,7 @@ components:
             $ref: '#/components/schemas/Error'
     EnvironmentInUse:
       description: |
-        The environment cannot be deleted. Either workflows still include it, and the `detail` names them, or the
+        The environment cannot be deleted. Either workflows still include it or feature flags live in it (the `detail` names the workflows, and the flags as `NAME (Workspace)`), or the
         delete kept colliding with concurrent workflow changes and can be retried (title `Concurrent update conflict`)
       content:
         application/problem+json:

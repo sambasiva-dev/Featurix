@@ -11,9 +11,10 @@ import io.featurix.core.featureflag.FeatureFlag;
  *
  * @param id feature flag identifier
  * @param flag validated content, with the stored name
+ * @param environmentName current name of the flag's environment
  * @param version stored version
  * @param createdAt creation timestamp
  * @param updatedAt last modification timestamp
  */
-public record StoredFeatureFlag(UUID id, FeatureFlag flag, long version, Instant createdAt, Instant updatedAt) {
+public record StoredFeatureFlag(UUID id, FeatureFlag flag, String environmentName, long version, Instant createdAt, Instant updatedAt) {
 }

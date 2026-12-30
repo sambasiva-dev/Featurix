@@ -13,6 +13,8 @@ import io.featurix.core.featureflag.FeatureFlagNameClashException;
 import io.featurix.core.featureflag.FeatureFlagNotFoundException;
 import io.featurix.core.featureflag.FeatureFlagSharingException;
 import io.featurix.core.featureflag.FeatureFlagValidationException;
+import io.featurix.core.featureflag.FeatureFlagEnvironmentChangeException;
+import io.featurix.core.featureflag.UnknownFeatureFlagEnvironmentException;
 import io.featurix.core.featureflag.UnknownFeatureFlagWorkspaceException;
 import io.featurix.core.featureflag.UnknownWorkspaceNameException;
 import io.featurix.core.role.AdminRoleDeletionException;
@@ -22,6 +24,9 @@ import io.featurix.core.role.ConcurrentRoleUpdateException;
 import io.featurix.core.role.DuplicateRoleNameException;
 import io.featurix.core.role.RoleNotFoundException;
 import io.featurix.core.role.UnknownResponsibilityException;
+import io.featurix.core.team.AdminNotAssignableToTeamException;
+import io.featurix.core.user.DuplicateUserIdentityException;
+import io.featurix.core.user.UserNotFoundException;
 import io.featurix.core.workflow.ConcurrentWorkflowUpdateException;
 import io.featurix.core.workflow.DuplicateWorkflowNameException;
 import io.featurix.core.workflow.InvalidWorkflowSequenceException;
@@ -66,6 +71,7 @@ public class ApiExceptionHandler {
     private static final String FEATURE_FLAG = "feature-flag";
     private static final String ROLE = "role";
     private static final String RESPONSIBILITY = "responsibility";
+    private static final String USER = "user";
 
     /**
      * Maps Bean Validation failures on a request body to a 400 problem with field errors.
@@ -253,6 +259,45 @@ public class ApiExceptionHandler {
     }
 
     /**
+     * Maps a user that does not exist to a 404 problem.
+     *
+     * @param exception user not found exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UserNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleUserNotFound(UserNotFoundException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.notFound(exchange, USER));
+    }
+
+    /**
+     * Maps a repeated identity to a 409 problem.
+     *
+     * @param exception duplicate identity exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(DuplicateUserIdentityException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateUserIdentity(DuplicateUserIdentityException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.identityConflict(exchange));
+    }
+
+    /**
+     * Maps the Admin role assigned through a workspace team to a 409 problem.
+     *
+     * @param exception the refused assignment
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(AdminNotAssignableToTeamException.class)
+    public ResponseEntity<ProblemDetail> handleAdminNotAssignableToTeam(AdminNotAssignableToTeamException exception,
+            ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.adminNotAssignableToTeam(exchange));
+    }
+
+    /**
      * Maps a responsibility that is not one of the predefined names to a 404 problem.
      *
      * @param exception unknown responsibility exception
@@ -380,7 +425,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(EnvironmentInUseException.class)
     public ResponseEntity<ProblemDetail> handleEnvironmentInUse(EnvironmentInUseException exception,
             ServerWebExchange exchange) {
-        return problemResponse(ProblemFactory.environmentInUse(exchange, exception.workflowNames()));
+        return problemResponse(ProblemFactory.environmentInUse(exchange, exception.workflowNames(), exception.flagNames()));
     }
 
     /**
@@ -513,6 +558,34 @@ public class ApiExceptionHandler {
                 : exception.field();
         return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
                 field, "UNKNOWN_WORKSPACE", "No workspace matches this value."))));
+    }
+
+    /**
+     * Maps an {@code environmentId} that names no environment to a 400 validation problem on that field.
+     *
+     * @param exception unknown environment exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UnknownFeatureFlagEnvironmentException.class)
+    public ResponseEntity<ProblemDetail> handleUnknownFeatureFlagEnvironment(
+            UnknownFeatureFlagEnvironmentException exception, ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
+                "environmentId", "UNKNOWN_ENVIRONMENT", "No environment matches this value."))));
+    }
+
+    /**
+     * Maps an update that names another environment than the flag's own to a 400 validation problem on that field.
+     *
+     * @param exception environment change exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(FeatureFlagEnvironmentChangeException.class)
+    public ResponseEntity<ProblemDetail> handleFeatureFlagEnvironmentChange(
+            FeatureFlagEnvironmentChangeException exception, ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
+                "environmentId", "ENVIRONMENT_IMMUTABLE", "The environment of a feature flag cannot be changed."))));
     }
 
     /**

@@ -38,9 +38,17 @@ abstract class AbstractFeatureFlagIT extends AbstractWorkspaceIT {
     /** The default workflow that every test workspace and the Global row point at; created once per test. */
     protected String defaultWorkflow;
 
+    /** Identifier of the Dev environment created with the default workflow; the default environment of flag bodies. */
+    protected static String devId;
+
+    /** Identifier of the Test environment created with the default workflow. */
+    protected static String testEnvId;
+
     @BeforeEach
     void seedFeatureFlagFixture() {
         defaultWorkflow = workflowFixture();
+        devId = text("SELECT id::text FROM environments WHERE name = 'Dev'");
+        testEnvId = text("SELECT id::text FROM environments WHERE name = 'Test'");
         execute("INSERT INTO workspaces (id, name, description, default_workflow_id, version, created_at, updated_at)"
                 + " VALUES ('" + GLOBAL_ID + "', 'Global', 'Shared by the whole organization', '" + defaultWorkflow
                 + "', 1, now(), now())");
@@ -149,10 +157,31 @@ abstract class AbstractFeatureFlagIT extends AbstractWorkspaceIT {
      */
     protected static String flagBody(String name, String description, String owner, String type, String value,
             String sharesJson, String statusJson) {
+        return flagBodyIn(name, description, owner, devId, type, value, sharesJson, statusJson);
+    }
+
+    /**
+     * Builds a feature flag body in a given environment. A {@code null} argument leaves that property out.
+     *
+     * @param name flag name as submitted
+     * @param description flag description as submitted
+     * @param owner owning workspace identifier
+     * @param environment environment identifier, or {@code null} to leave it out
+     * @param type feature flag type
+     * @param value value JSON text
+     * @param sharesJson JSON array text of shared workspaces, or {@code null}
+     * @param statusJson JSON boolean text for status, or {@code null}
+     * @return JSON body
+     */
+    protected static String flagBodyIn(String name, String description, String owner, String environment,
+            String type, String value, String sharesJson, String statusJson) {
         StringBuilder body = new StringBuilder("{\"name\":\"").append(name)
                 .append("\",\"description\":\"").append(description)
-                .append("\",\"workspaceId\":\"").append(owner)
-                .append("\",\"type\":\"").append(type)
+                .append("\",\"workspaceId\":\"").append(owner);
+        if (environment != null) {
+            body.append("\",\"environmentId\":\"").append(environment);
+        }
+        body.append("\",\"type\":\"").append(type)
                 .append("\",\"value\":").append(value);
         if (sharesJson != null) {
             body.append(",\"sharedWorkspaces\":").append(sharesJson);

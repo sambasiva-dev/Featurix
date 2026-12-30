@@ -107,7 +107,7 @@ public final class LiquibaseTestSupport {
     public static void truncateAll(PostgreSQLContainer container) throws SQLException {
         try (Connection connection = connection(container);
                 Statement statement = connection.createStatement()) {
-            statement.execute("TRUNCATE TABLE roles, workspaces, workflows, environments CASCADE");
+            statement.execute("TRUNCATE TABLE users, roles, workspaces, workflows, environments CASCADE");
         }
     }
 

@@ -47,6 +47,29 @@ class TestTokensTest {
     }
 
     @Test
+    void withIdentityPutsExactlyThatClaimInTheSignedTokenAndLeavesTheOthersUnchanged() throws Exception {
+        SignedJWT plain = SignedJWT.parse(tokens.valid());
+        SignedJWT identified = SignedJWT.parse(tokens.withIdentity("oid", "u-1"));
+
+        assertTrue(verifies(identified));
+        assertEquals("u-1", identified.getJWTClaimsSet().getStringClaim("oid"));
+        assertNull(plain.getJWTClaimsSet().getClaim("oid"));
+        assertEquals(ISSUER, identified.getJWTClaimsSet().getIssuer());
+        assertEquals(List.of("featurix-api"), identified.getJWTClaimsSet().getAudience());
+        assertEquals(TestTokens.TENANT, identified.getJWTClaimsSet().getStringClaim("tid"));
+        assertEquals("test-subject", identified.getJWTClaimsSet().getSubject());
+        assertNull(identified.getJWTClaimsSet().getClaim("roles"));
+    }
+
+    @Test
+    void withIdentityKeepsAnyClaimNameAndThePaddingOfTheValue() throws Exception {
+        SignedJWT jwt = SignedJWT.parse(tokens.withIdentity("preferred_username", "  Padded.Name  "));
+
+        assertEquals("  Padded.Name  ", jwt.getJWTClaimsSet().getStringClaim("preferred_username"));
+        assertNull(jwt.getJWTClaimsSet().getClaim("oid"));
+    }
+
+    @Test
     void expiredIsOneHundredTwentySecondsInThePast() throws Exception {
         long exp = SignedJWT.parse(tokens.expired(120)).getJWTClaimsSet().getExpirationTime().toInstant()
                 .getEpochSecond();

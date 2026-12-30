@@ -88,8 +88,34 @@ public final class ProblemFactory {
      * @return problem details
      */
     public static ProblemDetail environmentInUse(ServerWebExchange exchange, List<String> workflowNames) {
-        return create(exchange, HttpStatus.CONFLICT, "environment-in-use", "Environment in use",
-                "The environment is used by these workflows: " + String.join(", ", workflowNames) + ".", null);
+        return environmentInUse(exchange, workflowNames, List.of());
+    }
+
+    /**
+     * Creates a 409 problem for a delete of an environment that workflows still include or feature flags still live in.
+     * The text names whichever of the two lists is not empty, workflows first.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param workflowNames names of the workflows that include the environment, may be empty
+     * @param flagNames feature flags in the environment as {@code NAME (Workspace)}, may be empty
+     * @return problem details
+     */
+    public static ProblemDetail environmentInUse(ServerWebExchange exchange, List<String> workflowNames,
+            List<String> flagNames) {
+        StringBuilder detail = new StringBuilder();
+        if (!workflowNames.isEmpty()) {
+            detail.append("The environment is used by these workflows: ").append(String.join(", ", workflowNames))
+                    .append('.');
+        }
+        if (!flagNames.isEmpty()) {
+            if (detail.length() > 0) {
+                detail.append(' ');
+            }
+            detail.append("The environment is used by these feature flags: ").append(String.join(", ", flagNames))
+                    .append('.');
+        }
+        return create(exchange, HttpStatus.CONFLICT, "environment-in-use", "Environment in use", detail.toString(),
+                null);
     }
 
     /**
@@ -207,6 +233,28 @@ public final class ProblemFactory {
         return create(exchange, HttpStatus.CONFLICT, resource + "-name-conflict",
                 capitalized(resource) + " name conflict",
                 indefinite(resource) + " with the same name already exists.", null);
+    }
+
+    /**
+     * Creates a 409 problem for a user identity that is already registered. The identity is not repeated in the text.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail identityConflict(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "user-identity-conflict", "User identity conflict",
+                "A user with the same identity is already registered.", null);
+    }
+
+    /**
+     * Creates a 409 problem for the Admin role assigned through a workspace team.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @return problem details
+     */
+    public static ProblemDetail adminNotAssignableToTeam(ServerWebExchange exchange) {
+        return create(exchange, HttpStatus.CONFLICT, "admin-not-assignable-to-team", "Admin not assignable to a team",
+                "The Admin role is organization-wide and cannot be assigned through a workspace team.", null);
     }
 
     /**

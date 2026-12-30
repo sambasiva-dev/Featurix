@@ -18,6 +18,8 @@ import io.featurix.environment.model.EnvironmentRequest;
 import io.featurix.environment.model.EnvironmentResponse;
 import io.featurix.environment.repository.EnvironmentRepository;
 import io.featurix.http.IfMatchHeader;
+import io.featurix.featureflag.repository.FeatureFlagEnvironmentForeignKey;
+import io.featurix.featureflag.service.FeatureFlagService;
 import io.featurix.workflow.repository.WorkflowStepForeignKey;
 import io.featurix.workflow.service.WorkflowService;
 import org.jspecify.annotations.Nullable;
@@ -44,6 +46,7 @@ public final class EnvironmentService {
     private final Clock clock;
     private final EnvironmentMapper environmentMapper;
     private final WorkflowService workflowService;
+    private final FeatureFlagService featureFlagService;
 
     /**
      * Creates the service.
@@ -52,13 +55,16 @@ public final class EnvironmentService {
      * @param clock clock used for create and update timestamps
      * @param environmentMapper mapper between rows, domain records, and responses
      * @param workflowService workflow use cases, asked which workflows still use an environment before it is deleted
+     * @param featureFlagService feature flag use cases, asked which flags still live in an environment
      */
     public EnvironmentService(EnvironmentRepository environmentRepository, Clock clock,
-            EnvironmentMapper environmentMapper, WorkflowService workflowService) {
+            EnvironmentMapper environmentMapper, WorkflowService workflowService,
+            FeatureFlagService featureFlagService) {
         this.environmentRepository = environmentRepository;
         this.clock = clock;
         this.environmentMapper = environmentMapper;
         this.workflowService = workflowService;
+        this.featureFlagService = featureFlagService;
     }
 
     /**
@@ -146,8 +152,8 @@ public final class EnvironmentService {
     }
 
     /**
-     * One delete statement. The foreign key from workflow steps makes a delete of an in-use environment fail; the
-     * failure is then translated into the workflow names that block it. A zero-row delete is a missing environment
+     * One delete statement. The foreign keys from workflow steps and from feature flags make a delete of an in-use
+     * environment fail; the failure is then translated into the names that block it. A zero-row delete is a missing environment
      * or a stale version.
      */
     private Mono<Void> deleteOnce(UUID environmentId, @Nullable Long expectedVersion) {
@@ -155,21 +161,28 @@ public final class EnvironmentService {
                 ? environmentRepository.removeById(environmentId)
                 : environmentRepository.deleteByIdAndVersion(environmentId, expectedVersion);
         return deletion
-                .onErrorResume(WorkflowStepForeignKey::isViolatedBy, exception -> usedByWorkflows(environmentId))
+                .onErrorResume(EnvironmentService::isBlockedByUse, exception -> usedBy(environmentId))
                 .flatMap(deletedRows -> deletedRows > 0
                         ? Mono.<Void>empty()
                         : missingEnvironment(environmentId));
     }
 
+    /** Tells whether a failed delete was refused by the workflow step key or by the feature flag key. */
+    private static boolean isBlockedByUse(Throwable failure) {
+        return WorkflowStepForeignKey.isViolatedBy(failure) || FeatureFlagEnvironmentForeignKey.isViolatedBy(failure);
+    }
+
     /**
-     * Names the workflows that block the delete. When none is found, the environment was released between the failed
-     * delete and this lookup, so the delete is repeated.
+     * Names the workflows and the feature flags that block the delete. When neither list finds anything, the
+     * environment was released between the failed delete and this lookup, so the delete is repeated.
      */
-    private Mono<Long> usedByWorkflows(UUID environmentId) {
-        return workflowService.namesUsingEnvironment(environmentId)
-                .flatMap(names -> names.isEmpty()
+    private Mono<Long> usedBy(UUID environmentId) {
+        return Mono.zip(workflowService.namesUsingEnvironment(environmentId),
+                        featureFlagService.namesUsingEnvironment(environmentId))
+                .flatMap(names -> names.getT1().isEmpty() && names.getT2().isEmpty()
                         ? Mono.<Long>error(new ReleasedDuringDelete())
-                        : Mono.<Long>error(new EnvironmentInUseException(environmentId, names)));
+                        : Mono.<Long>error(new EnvironmentInUseException(environmentId, names.getT1(),
+                                names.getT2())));
     }
 
     /** Internal signal: a delete was refused but no workflow using the environment could be found. */

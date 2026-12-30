@@ -37,7 +37,23 @@ flowchart TD
         SecProps["SecurityProperties<br/>featurix.security.*, validated"]
         SecEntry["ProblemAuthenticationEntryPoint<br/>401"]
         SecDenied["ProblemAccessDeniedHandler<br/>403"]
-        SecWriter["ProblemResponseWriter, FailureReasonMapper, FailureReason<br/>closed reason list for logs"]
+        SecWriter["ProblemResponseWriter, FailureReasonMapper, FailureReason<br/>closed reason list for logs, incl. NOT_AN_ADMINISTRATOR, USER_NOT_REGISTERED, MISSING_GRANT"]
+        SecAuth["AccessAuthorizer<br/>bootstrap check, identity claim, loadProfile (direct plus team rows), placement, core rules"]
+        SecAdmin["AdministrationAccessManager<br/>writes on roles, users, environments, workflows"]
+        SecUserRead["UserReadAccessManager<br/>GET /users/** and GET team"]
+        SecWsWrite["WorkspaceWriteAccessManager<br/>workspace writes, team writes"]
+        SecFlagUpd["FlagUpdateGuardFilter<br/>PUT /features/id, buffers only a team-only caller's body"]
+        SecBuf["BufferedJsonBody<br/>shared buffering, parse, replay"]
+        SecGuard["FlagCreateGuardFilter<br/>POST /features, buffers non-admin body up to 256 KB, reads environmentId and workspaceId"]
+        SecDenial["Denial<br/>reason attribute shared by managers and filters"]
+        TCtl["WorkspaceTeamController<br/>/api/v1/workspaces/id/team"]
+        TSvc["WorkspaceTeamService<br/>TransactionalOperator, FOR KEY SHARE lock order"]
+        TMapper["TeamMapper<br/>TeamResponse, TeamAssignmentResponse, TeamUserResponse"]
+        SecFail["AccessCheckFailedException, AccessCheckFailureHandler<br/>500 problem+json, fail closed"]
+        UCtl["UserController<br/>/api/v1/users, assignments"]
+        USvc["UserService<br/>TransactionalOperator, user then role then environment locks"]
+        UMapper["UserMapper<br/>MapStruct"]
+        UModels["UserRequest, UserResponse, UserAssignmentResponse, IdNameResponse"]
         Health["Actuator health<br/>no details"]
     end
     subgraph PersistenceModule ["featurix-persistence"]
@@ -51,7 +67,7 @@ flowchart TD
         WsEntity["WorkspaceEntity, WorkspaceRow"]
         WsFk["WorkspaceDefaultWorkflowForeignKey<br/>recognises default-workflow failure"]
         FkShared["ForeignKeyViolation<br/>shared check, lives in workflow.repository"]
-        Changelog["Liquibase changelog<br/>001 environments, 002 workflows, 003 workspaces, 004 feature flags, 005 roles"]
+        Changelog["Liquibase changelog<br/>001 environments, 002 workflows, 003 workspaces, 004 feature flags, 005 roles, 006 users, 007 flag environment, 008 workspace team assignments"]
         FRepo["FeatureFlagRepository<br/>visible-name query, list and row reads"]
         FEnt["FeatureFlagEntity<br/>value held as driver Json"]
         FShare["FeatureFlagShareWriter<br/>DELETE then INSERT"]
@@ -59,6 +75,14 @@ flowchart TD
         RRepo["RoleRepository, RoleEntity, RoleGrantRow<br/>joined reads, lockById, row-count deletes"]
         RWriter["RoleGrantWriter, RoleGrantInsert<br/>ON CONFLICT DO NOTHING, rows affected"]
         RFk["RoleGrantForeignKey<br/>recognises environment failure on a grant insert"]
+        URepo["UserRepository, UserEntity, AccessRow, UserAssignmentRow<br/>findAccessRows(identity) as UNION ALL of direct and team rows, lockSharedById, joined reads"]
+        UWriter["UserWriter, AssignmentWriter<br/>ON CONFLICT DO NOTHING, rows affected"]
+        UFk["AssignmentForeignKey<br/>recognises user, role or environment failure"]
+        FEnvFk["FeatureFlagEnvironmentForeignKey<br/>recognises environment failure on a flag"]
+        TRepo["TeamRepository, TeamRow<br/>one joined read of a team"]
+        TWriter["TeamAssignmentWriter<br/>ON CONFLICT DO NOTHING, rows affected"]
+        TFk["TeamAssignmentForeignKey<br/>recognises the four team FK failures"]
+        FPlace["FeatureFlagRepository.findPlacementById, FlagPlacement<br/>environment and owner of one flag"]
     end
     subgraph CoreModule ["featurix-core"]
         Domain["Environment record"]
@@ -72,6 +96,9 @@ flowchart TD
         FErrs["Feature flag exceptions<br/>incl. FeatureFlagNameClashException"]
         RDomain["Responsibility, Role, RoleGrant, RoleRules<br/>implication, effective grants, Admin id, default views"]
         RErrs["Role exceptions<br/>incl. Admin protection and unknown responsibility"]
+        ARules["AccessRules, AccessProfile, AccessDecision, DenialReason<br/>io.featurix.core.access, pure rules, administrator test by Admin id; team rows in a separate list"]
+        TDom["TeamAssignment, WorkspaceTeam, TeamRules, AdminNotAssignableToTeamException<br/>io.featurix.core.team"]
+        UDom["User, UserAssignment, UserRules, user exceptions<br/>effective grants, identity limits"]
         Engine["Evaluation engine - PLANNED"]
     end
     Ctrl --> Svc
@@ -177,12 +204,72 @@ flowchart TD
     SecChain --> FCtrl
     SecChain --> RCtrl
     SecChain --> RespCtrl
+    SecChain --> UCtl
+    SecChain -->|"writes on roles, users, environments, workflows"| SecAdmin
+    SecChain -->|"GET users, GET team"| SecUserRead
+    SecChain -->|"workspace writes, team writes"| SecWsWrite
+    SecChain -->|"PUT features by id, after AUTHORIZATION"| SecFlagUpd
+    SecChain -->|"POST features, after AUTHORIZATION"| SecGuard
+    SecChain -->|"allowed team routes"| TCtl
+    SecAdmin --> SecAuth
+    SecUserRead --> SecAuth
+    SecWsWrite --> SecAuth
+    SecFlagUpd --> SecAuth
+    SecGuard --> SecAuth
+    SecFlagUpd --> SecBuf
+    SecGuard --> SecBuf
+    SecGuard -->|"AccessRules.flagWrite, no authorizer method"| ARules
+    SecFlagUpd -->|"flagWriteSomewhere, flagWrite, permitsThroughTeam, flagUpdateTarget"| ARules
+    SecAdmin --> SecDenial
+    SecUserRead --> SecDenial
+    SecWsWrite --> SecDenial
+    SecFlagUpd --> SecDenial
+    SecGuard --> SecDenial
+    SecDenial --> SecDenied
+    SecAdmin -->|"lookup error"| SecFail
+    SecAuth -->|"loadProfile, the only caller; direct plus team rows"| URepo
+    SecAuth -->|"placement: environment and owner of the stored flag"| FPlace
+    SecAuth --> ARules
+    TCtl --> TSvc
+    TCtl --> TMapper
+    TSvc --> TRepo
+    TSvc --> TWriter
+    TSvc -->|"lockSharedById, workspace then user then role then environment"| WsRepo
+    TSvc --> URepo
+    TSvc --> RRepo
+    TSvc --> Repo
+    TSvc -->|"23503 backstop to 404"| TFk
+    TSvc -->|"requireAssignable"| TDom
+    TFk --> FkShared
+    TMapper --> TDom
+    Json -->|"strict JSON codecs"| TCtl
+    Advice -->|"maps Admin-not-assignable to 409"| TDom
+    SecProps -->|"identityClaim, bootstrapRole"| SecAuth
+    UCtl --> USvc
+    UCtl --> UMapper
+    UCtl --> UModels
+    UMapper --> UDom
+    UMapper --> UModels
+    App -->|"provides Clock"| USvc
+    USvc --> URepo
+    USvc --> UWriter
+    USvc -->|"lockAllByIdIn before an assignment write"| Repo
+    USvc -->|"lockById before an assignment write"| RRepo
+    USvc -->|"recognises user, role or environment failure only"| UFk
+    USvc --> UDom
+    UFk --> FkShared
+    FEnvFk --> FkShared
+    Svc -->|"namesUsingEnvironment when a delete is refused"| FSvc
+    Svc -->|"recognises flag in-use failure only"| FEnvFk
+    FSvc -->|"lockAllByIdIn on create; environment join on read"| Repo
+    Json -->|"strict JSON codecs"| UCtl
+    Advice -->|"maps user exceptions"| UDom
     SecChain -->|"GET health, open"| Health
     SecChain --> SecDec
     SecDec --> SecVal
     SecChain --> SecConv
     SecChain -->|"no or bad token"| SecEntry
-    SecChain -->|"missing featurix-admin"| SecDenied
+    SecChain -->|"authenticated but not allowed"| SecDenied
     SecEntry --> SecWriter
     SecDenied --> SecWriter
     SecWriter -->|"unauthorized, forbidden"| Fields

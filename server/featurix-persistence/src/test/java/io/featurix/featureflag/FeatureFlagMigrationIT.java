@@ -27,10 +27,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class FeatureFlagMigrationIT {
 
     /**
-     * Changesets 008 to 014 rolled back newest first: the five role changesets (010 to 014) come after the two feature
-     * flag changesets (008 and 009), so they are rolled back first.
+     * Changesets 008 to 017 rolled back newest first: the flag environment changeset (017), the two user changesets (015 and 016) and the five role
+     * changesets (010 to 014) come after the two feature flag changesets (008 and 009), so they are rolled back first.
      */
-    private static final int FEATURE_FLAG_CHANGESETS = 2 + 5;
+    private static final int FEATURE_FLAG_CHANGESETS = 2 + 5 + 2 + 1 + 1;
 
     private static PostgreSQLContainer container;
     private FeatureFlagSql sql;
@@ -67,7 +67,8 @@ class FeatureFlagMigrationIT {
                         "status:boolean:NO:false",
                         "version:bigint:NO:1",
                         "created_at:timestamp with time zone:NO:-",
-                        "updated_at:timestamp with time zone:NO:-"),
+                        "updated_at:timestamp with time zone:NO:-",
+                        "environment_id:uuid:NO:-"),
                 sql.rows("""
                         SELECT column_name || ':' || data_type || ':' || is_nullable || ':'
                                || coalesce(column_default, '-')
@@ -145,7 +146,7 @@ class FeatureFlagMigrationIT {
         sql.insertFlag(UUID.randomUUID(), payments, "PAYMENTS-API", "Payments API toggle", "BOOLEAN", BOOLEAN_JSON);
 
         assertFailure(assertThrows(SQLException.class, () -> sql.insertFlag(UUID.randomUUID(), payments,
-                "PAYMENTS-API", "Second copy", "BOOLEAN", BOOLEAN_JSON)), "23505", "ux_feature_flags_workspace_name");
+                "PAYMENTS-API", "Second copy", "BOOLEAN", BOOLEAN_JSON)), "23505", "ux_feature_flags_workspace_env_name");
 
         sql.insertFlag(UUID.randomUUID(), search, "PAYMENTS-API", "Search copy", "BOOLEAN", BOOLEAN_JSON);
         assertEquals(2L, sql.count("SELECT count(*) FROM feature_flags"));
@@ -240,7 +241,8 @@ class FeatureFlagMigrationIT {
     /** PIT-MIG-14: the two keys the design names exist as indexes. */
     @Test
     void namedIndexesExistForTheOwnedKeyAndTheSharedWorkspaceLookup() throws Exception {
-        assertEquals(1L, sql.count("SELECT count(*) FROM pg_indexes WHERE indexname = 'ux_feature_flags_workspace_name'"));
+        assertEquals(1L, sql.count("SELECT count(*) FROM pg_indexes WHERE indexname = 'ux_feature_flags_workspace_env_name'"));
+        assertEquals(0L, sql.count("SELECT count(*) FROM pg_indexes WHERE indexname = 'ux_feature_flags_workspace_name'"));
         assertEquals(1L, sql.count("SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_feature_flag_shares_workspace'"));
     }
 

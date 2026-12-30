@@ -18,6 +18,10 @@ import org.springframework.validation.annotation.Validated;
  * @param tenantClaim name of the tenant claim, {@code tid} when not set
  * @param audienceClaim name of the audience claim, {@code aud} when not set
  * @param rolesClaim name of the claim that lists the caller's roles, {@code roles} when not set
+ * @param identityClaim name of the claim whose value identifies a registered user; no default, because identity
+ *         providers differ and a wrong default would silently match nobody (or the wrong person)
+ * @param bootstrapRole value of the roles claim that makes a token an administrator without a stored user,
+ *         {@code featurix-admin} when not set
  */
 @Validated
 @ConfigurationProperties("featurix.security")
@@ -28,7 +32,9 @@ public record SecurityProperties(
         @Nullable String jwkSetUri,
         String tenantClaim,
         String audienceClaim,
-        String rolesClaim) {
+        String rolesClaim,
+        @NotBlank String identityClaim,
+        String bootstrapRole) {
 
     /** Default name of the tenant claim. */
     public static final String DEFAULT_TENANT_CLAIM = "tid";
@@ -37,11 +43,15 @@ public record SecurityProperties(
     /** Default name of the roles claim. */
     public static final String DEFAULT_ROLES_CLAIM = "roles";
 
+    /** Default value of the roles claim that bootstraps an administrator. */
+    public static final String DEFAULT_BOOTSTRAP_ROLE = "featurix-admin";
+
     /** Applies the claim-name defaults to values that are absent or blank. */
     public SecurityProperties {
         tenantClaim = orDefault(tenantClaim, DEFAULT_TENANT_CLAIM);
         audienceClaim = orDefault(audienceClaim, DEFAULT_AUDIENCE_CLAIM);
         rolesClaim = orDefault(rolesClaim, DEFAULT_ROLES_CLAIM);
+        bootstrapRole = orDefault(bootstrapRole, DEFAULT_BOOTSTRAP_ROLE);
         jwkSetUri = jwkSetUri == null || jwkSetUri.isBlank() ? null : jwkSetUri;
     }
 

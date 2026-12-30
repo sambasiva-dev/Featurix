@@ -97,4 +97,15 @@ public interface WorkspaceRepository extends ReactiveCrudRepository<WorkspaceEnt
      */
     @Query("SELECT * FROM workspaces WHERE id IN (:ids) ORDER BY id FOR NO KEY UPDATE")
     Flux<WorkspaceEntity> lockAllByIdIn(Collection<UUID> ids);
+
+    /**
+     * Locks one workspace row in {@code FOR KEY SHARE} mode until the surrounding transaction ends. A writer of the
+     * workspace's team takes it so a concurrent delete of the workspace waits for the team change; it does not block
+     * {@link #lockAllByIdIn}, which takes the stronger {@code NO KEY UPDATE} lock for flag writers.
+     *
+     * @param id workspace identifier
+     * @return the locked row, empty when the workspace does not exist
+     */
+    @Query("SELECT * FROM workspaces WHERE id = :id FOR KEY SHARE")
+    Mono<WorkspaceEntity> lockSharedById(UUID id);
 }
