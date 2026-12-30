@@ -45,6 +45,9 @@ class RoleMigrationIT {
     /** Changesets 010 to 014: the role migration. */
     private static final int ROLE_CHANGESETS = 5;
 
+    /** Changesets 015 and 016: the user migration, which sits after the role migration and rolls back first. */
+    private static final int USER_CHANGESETS_AFTER_ROLES = 2;
+
     private static PostgreSQLContainer container;
 
     @BeforeAll
@@ -157,9 +160,10 @@ class RoleMigrationIT {
         LiquibaseTestSupport.migrate(container);
 
         assertEquals(List.of("009-create-feature-flag-shares", "010-create-roles", "011-create-role-grants",
-                        "012-seed-roles", "013-seed-role-grants", "014-guard-admin-role"),
+                        "012-seed-roles", "013-seed-role-grants", "014-guard-admin-role", "015-create-users",
+                        "016-create-user-role-assignments"),
                 rows("SELECT id FROM databasechangelog ORDER BY orderexecuted OFFSET 8"));
-        assertEquals(14L, number("SELECT count(*) FROM databasechangelog"));
+        assertEquals(16L, number("SELECT count(*) FROM databasechangelog"));
     }
 
     @Test
@@ -214,7 +218,7 @@ class RoleMigrationIT {
                 + " VALUES ('00000000-0000-0000-0000-00000000a001', 'View-Flag', '" + DEV + "')");
         execute("UPDATE roles SET name = 'QA-Engineer' WHERE name = 'Tester'");
 
-        LiquibaseTestSupport.rollback(container, ROLE_CHANGESETS);
+        LiquibaseTestSupport.rollback(container, ROLE_CHANGESETS + USER_CHANGESETS_AFTER_ROLES);
 
         assertEquals(0L, number("SELECT count(*) FROM information_schema.tables"
                 + " WHERE table_name IN ('roles', 'role_grants')"));
@@ -232,7 +236,7 @@ class RoleMigrationIT {
         List<String> before = seedSnapshot();
         assertFalse(before.isEmpty());
 
-        LiquibaseTestSupport.rollback(container, ROLE_CHANGESETS);
+        LiquibaseTestSupport.rollback(container, ROLE_CHANGESETS + USER_CHANGESETS_AFTER_ROLES);
         LiquibaseTestSupport.migrate(container);
 
         assertEquals(before, seedSnapshot());

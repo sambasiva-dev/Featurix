@@ -9,3 +9,5 @@ databaseChangeLog:
       file: db/changelog/004-create-feature-flags.yaml
   - include:
       file: db/changelog/005-create-roles.yaml
+  - include:
+      file: db/changelog/006-create-users.yaml
