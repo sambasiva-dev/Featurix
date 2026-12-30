@@ -24,7 +24,7 @@
 flowchart LR
     Client([API client]) -->|"manages environments, workflows, workspaces and feature flags over HTTP, bearer token required"| Featurix["Featurix platform<br/>environment, workflow, workspace, feature flag and role management live"]
     Client -->|"defines roles and per-environment responsibilities over HTTP, bearer token required"| Featurix
-    Admin([Administrator or bootstrap token]) -->|"registers users, assigns roles per environment, writes environments and workflows over HTTP; stored roles decide who may write"| Featurix
+    Admin([Administrator or bootstrap token]) -->|"registers users, assigns roles per environment, writes environments, workflows, workspaces and workspace teams over HTTP; stored roles, direct or through a workspace team, decide who may write"| Featurix
     Client -->|"obtains a token, OAuth2 client credentials"| Idp(["Identity provider<br/>real provider not yet chosen, mock in dev and test"])
     Featurix -->|"fetches signing keys, JWKS over HTTP"| Idp
     Engineer([Engineering team]) -.->|"PLANNED: defines and promotes features"| Featurix
@@ -42,13 +42,13 @@ flowchart LR
     Client -->|"GET /actuator/health, no token"| Api
     Client -->|"POST /featurix/token, host port 8081, dev and test only"| Mock
     subgraph Jvm ["featurix-api process"]
-        Api["featurix-api<br/>Spring WebFlux REST API + security filter chain, access managers, flag-create guard"]
-        Persistence["featurix-persistence<br/>R2DBC repositories + Liquibase changelog"]
+        Api["featurix-api<br/>Spring WebFlux REST API + security filter chain, access managers, flag-create and flag-update guard filters, workspace team API"]
+        Persistence["featurix-persistence<br/>R2DBC repositories + Liquibase changelog 001 to 008"]
         Core["featurix-core<br/>Domain models"]
         Api --> Persistence
         Api --> Core
     end
-    Client -->|"HTTP /api/v1/roles, /api/v1/responsibilities and /api/v1/users, bearer token required; role, user, environment and workflow writes need an administrator"| Api
+    Client -->|"HTTP /api/v1/roles, /api/v1/responsibilities and /api/v1/users, bearer token required; role, user, environment and workflow writes need an administrator; workspace writes need an administrator or Manage-Workspace"| Api
     Api -->|"JWKS over HTTP, non-blocking, cached"| Mock["mock-oauth2-server 2.1.10<br/>dev and test only"]
     Api -.->|"production JWKS over HTTP - PLANNED"| RealIdp["Real identity provider - PLANNED"]
     Persistence -->|"R2DBC, request paths, one access lookup per guarded request"| Db[("PostgreSQL 16")]

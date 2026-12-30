@@ -12,3 +12,4 @@
 | 2026-12-29 | role-api | Adds `roles` and `role_grants` (cascade from roles and environments), core role model, `/api/v1/roles` and `/api/v1/responsibilities`; environment delete cascades grants; 256KB codec limit pinned |
 | 2026-12-29 | enable-jwt-auth | Adds io.featurix.security JWT filter chain, open actuator health, mock IdP and API service in compose, Dockerfile; every /api/v1 route needs a bearer token; no schema change |
 | 2026-12-30 | user-access-control | Adds users and user_role_assignments, feature_flags.environment_id, /api/v1/users, stored-role authorization in io.featurix.security and pure rules in core access |
+| 2026-12-30 | workspace-teams | Adds workspace_team_assignments (changeset 018), team routes, workspace write gate managers, FlagUpdateGuardFilter and BufferedJsonBody; removes FlagUpdateAccessManager |

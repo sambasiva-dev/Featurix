@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Workspace teams: every workspace has one team of (user, role, environment) assignments, read with `GET /api/v1/workspaces/{id}/team` and changed with `PUT`/`DELETE /api/v1/workspaces/{id}/team/assignments/{userId}/{roleId}/environments/{environmentId}`. A team assignment grants flag rights (`Manage-Flag` to create, `Edit-Flag` to update) on that workspace's flags only; the `Admin` role cannot be assigned through a team (`409`). Migration 008 adds `workspace_team_assignments`.
 - Project documentation: README, Apache-2.0 license, contributing guide, code of conduct, and security policy.
 - GitHub issue and pull request templates.
 - OpenAPI 3.0 specification for the Environments API (`docs/api/featurix.openapi.yaml`).
@@ -43,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** workspace writes now need a grant: creating and deleting a workspace need an administrator or a direct `Manage-Workspace`; editing a workspace and writing its team also accept `Manage-Workspace` held through that workspace's team. Callers that wrote workspaces with an unprivileged token now get `403`. Moving a flag to another workspace also needs a write right in the target workspace, and a team-only caller with an unusable update body now gets `403` instead of `400`.
 - **Breaking:** creating or updating a feature flag now requires `environmentId`, flag responses carry `environment`, and writes return `403` for a valid token without the grant (flags, roles, environments, workflows). The API refuses to start without the identity claim setting.
 - README technology badges updated to Java 25+ and Spring Boot 4.2+.
 - OpenAPI 3.0 specification: documents the workflow endpoints, the `409` on environment removal, and the workflow schemas. Adds `security: []` at the root to state that the API needs no authentication, so the linter reports no errors.

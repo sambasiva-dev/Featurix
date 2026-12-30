@@ -1,6 +1,6 @@
 # Feature Flags
 
-Named switches that decide what a set of users sees, kept inside workspaces and shared between them. Defining, sharing and listing feature flags is delivered and offered to other software only: there are no screens yet. Any signed-in caller can view flags; defining and changing them needs the right role on the flag's environment (see BR-53, BR-80). Deciding what each user sees from a flag is planned under evaluation. Removing a flag is planned, but no rule governs it yet and it is not part of this change (see BR-52 and OQ-3).
+Named switches that decide what a set of users sees, kept inside workspaces and shared between them. Defining, sharing and listing feature flags is delivered and offered to other software only: there are no screens yet. Any signed-in caller can view flags; defining and changing them needs the right role on the flag's environment, held directly or through the owning workspace's team (see BR-53, BR-80, BR-91). Deciding what each user sees from a flag is planned under evaluation. Removing a flag is planned, but no rule governs it yet and it is not part of this change (see BR-52 and OQ-3).
 
 ## Overview
 
@@ -12,13 +12,14 @@ Flag names are kept in capital letters, so `payments-api` and `PAYMENTS-API` are
 
 ### Journey: Define a feature flag
 1. A user supplies a name, a description, the owning workspace, the environment, any workspaces to share it with, a kind, its settings, and optionally an on/off status.
-2. The user needs Manage-Flag on that environment, or must be an administrator. Anyone else is refused as not permitted before anything else is checked (BR-80).
+2. The user needs Manage-Flag on that environment, held directly or through the owning workspace's team, or must be an administrator. Anyone else is refused as not permitted before anything else is checked (BR-80).
 3. The platform checks the details against the rules. If several rules are broken, only the first is reported, in this order: invalid details (including a missing or unreadable environment); a missing or unknown owning workspace; an unknown environment; a sharing problem; a name the owning workspace already sees in that environment. Nothing is stored.
 4. The platform stores the flag with its name in capital letters, and confirms what was stored: its environment (identifier and name), the sharing list in the order given, and the status, which is off unless stated.
 
 ### Journey: Change a feature flag
 1. A user supplies the full new set of details for a flag, naming the flag's own environment. All of them replace the old ones: the owning workspace, the sharing list, the kind and its settings, and the status if stated. Naming a different environment is refused.
-1a. The user needs Edit-Flag or Manage-Flag on the flag's environment, or must be an administrator; anyone else is refused as not permitted, even for a flag that does not exist (BR-80).
+1a. The user needs Edit-Flag or Manage-Flag on the flag's environment, held directly or through the flag's owning workspace's team, or must be an administrator; anyone else is refused as not permitted, even for a flag that does not exist (BR-80). A team of another workspace, even one the flag is shared with, does not count (BR-91).
+1b. A change that gives the flag a new owning workspace also needs Edit-Flag or Manage-Flag on the flag's environment in the new workspace, held directly or through the new workspace's team; without it the change is refused as not permitted before details are checked or the flag looked up (BR-92).
 2. The user may state the version they last saw. If it has changed since, the change is refused and nothing is altered.
 3. If the owning workspace or the name changes, the platform checks again that the new owner does not already see the name, that the flag is not shared with its new owner, and that no workspace it is shared with already sees the new name.
 4. If several rules are broken, only the first is reported, in this order: invalid details; a missing flag; an out-of-date version; a different environment; a missing or unknown workspace; a sharing problem; a name clash.
@@ -55,10 +56,12 @@ Flag names are kept in capital letters, so `payments-api` and `PAYMENTS-API` are
 | BR-50 | If a flag is defined, changed or shared at the same moment that its workspace is being removed, one of two things happens: the flag is saved and the removal is refused, or the removal completes and the flag change is refused. A flag never refers to a removed workspace. | feature-flag-api; amends workspace removal |
 | BR-51 | When two requests would give one workspace the same name at the same moment, exactly one succeeds and the other is refused. | feature-flag-api |
 | BR-52 | A feature flag cannot be removed in this change. | feature-flag-api |
-| BR-53 | Feature flags can be viewed by any signed-in caller. Defining and changing them is decided by stored roles on the flag's environment (BR-80). See BR-68 to BR-84 in `docs/spec/dashboard-access.md`. | enable-jwt-auth; amended by user-access-control |
+| BR-53 | Feature flags can be viewed by any signed-in caller. Defining and changing them is decided by stored roles on the flag's environment, direct or through the owning workspace's team (BR-80, BR-91). See BR-68 to BR-84 in `docs/spec/dashboard-access.md`. | enable-jwt-auth; amended by user-access-control |
 | BR-54 | A feature flag request that is badly formed, too large to accept, or contains details the platform does not recognise is refused as a whole, and nothing changes. | feature-flag-api |
 | BR-85 | A feature flag lives in exactly one existing environment, required when defining or changing it, and never changes afterwards. A missing or unreadable environment is refused as invalid, an unknown one as unknown, and naming a different one on a change is refused. Flags that existed before this change were placed in Dev. The flag shows its environment's identifier and current name, so a rename shows at once. | user-access-control |
 | BR-86 | A flag name is unique within one workspace and one environment; the same name may exist in other environments. A workspace sees each name once per environment, and sharing clashes only with a same-named flag in the same environment (see BR-39). | user-access-control |
+| BR-91 | Through a workspace's team, a user holds the effective responsibilities of the assigned role on the assigned environment, only on decisions about flags owned by that workspace (and on changing that workspace, BR-93). Team and direct rights are added together. A flag owned by another workspace, including one shared with the team's workspace, is not decided by that team, and neither is another environment. Full team rules are in `docs/spec/dashboard-access.md`. | workspace-teams |
+| BR-92 | Moving a flag to another owning workspace also needs Edit-Flag or Manage-Flag on the flag's environment in the new workspace, held directly or through the new workspace's team; administrators are always allowed. Anyone else is refused as not permitted before details are checked and before the flag or workspace is looked up. A caller who holds the right directly is unaffected. A caller who holds it only through teams and names no readable new workspace is also refused. | workspace-teams |
 
 ## Open questions
 
@@ -81,4 +84,5 @@ Flag names are kept in capital letters, so `payments-api` and `PAYMENTS-API` are
 | Removing a feature flag | Remove a flag that is no longer needed | Planned |
 | Flags live in an environment | Each flag belongs to one environment, shown with the flag, and names are unique per workspace and environment | Delivered |
 | Access control for flag changes | Only people holding the right role on the flag's environment, or administrators, can define or change flags | Delivered (for other software; no screens) |
+| Team rights on flags | Members of a workspace's team define and change that workspace's flags with the role they were given; moving a flag needs a write right in the new workspace too | Delivered (for other software; no screens) |
 | Dashboard for feature flags | Manage feature flags visually | Planned |

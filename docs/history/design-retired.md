@@ -18,3 +18,6 @@ Removed or superseded inventory rows. Never read for current structure.
 | 2026-12-30 | user-access-control | `platform.md`, `data-model.md` | Feature flag name uniqueness `UNIQUE (workspace_id, name)` as `ux_feature_flags_workspace_name` (replaced by `ux_feature_flags_workspace_env_name`) |
 | 2026-12-30 | user-access-control | `featurix-api.md` | Security rule "POST, PUT, DELETE on `/api/v1/roles/**` need authority `featurix-admin`" and known gap "Any valid token may call any non-role API" |
 | 2026-12-30 | user-access-control | `docs/design.md`, `components.md` | C1 and C2 edge text "role writes need featurix-admin"; C3 edge "missing featurix-admin" to `ProblemAccessDeniedHandler` |
+| 2026-12-30 | workspace-teams | `components.md`, `featurix-api.md`, `platform.md` | `FlagUpdateAccessManager` (chain manager for `PUT /features/{id}`, read `FeatureFlagRepository.findEnvironmentIdById`) and the chain rule `PUT /api/v1/features/{id}`, replaced by `FlagUpdateGuardFilter` and `AccessAuthorizer.placement` |
+| 2026-12-30 | workspace-teams | `featurix-persistence.md` | `FeatureFlagRepository.findEnvironmentIdById` (replaced by `findPlacementById`) |
+| 2026-12-30 | workspace-teams | `featurix-api.md`, `platform.md` | "Workspace writes are still open to any valid token"; Auth rule "workspace writes and every other read need only a valid token" |

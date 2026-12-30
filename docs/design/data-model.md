@@ -1,6 +1,6 @@
 # Data Model (C4)
 
-Ten application tables: `environments`, `workflows`, `workflow_steps`, `workspaces`, `feature_flags`, `feature_flag_shares`, `roles`, `role_grants`, `users` and `user_role_assignments`. Liquibase also keeps its own bookkeeping
+Eleven application tables: `environments`, `workflows`, `workflow_steps`, `workspaces`, `feature_flags`, `feature_flag_shares`, `roles`, `role_grants`, `users`, `user_role_assignments` and `workspace_team_assignments`. Liquibase also keeps its own bookkeeping
 tables (`databasechangelog`, `databasechangeloglock`).
 
 ```mermaid
@@ -89,7 +89,19 @@ erDiagram
     USERS ||--o{ USER_ROLE_ASSIGNMENTS : "assigned, deleted with user"
     ROLES ||--o{ USER_ROLE_ASSIGNMENTS : "held as, deleted with role"
     ENVIRONMENTS ||--o{ USER_ROLE_ASSIGNMENTS : "scoped to, deleted with environment"
+    WORKSPACE_TEAM_ASSIGNMENTS {
+        uuid workspace_id PK, FK "cascade from workspaces"
+        uuid user_id PK, FK "cascade from users, indexed"
+        uuid role_id PK, FK "cascade from roles, indexed; CHECK ck_workspace_team_assignments_not_admin"
+        uuid environment_id PK, FK "cascade from environments, indexed"
+    }
+    WORKSPACES ||--o{ WORKSPACE_TEAM_ASSIGNMENTS : "team of, deleted with workspace"
+    USERS ||--o{ WORKSPACE_TEAM_ASSIGNMENTS : "member, deleted with user"
+    ROLES ||--o{ WORKSPACE_TEAM_ASSIGNMENTS : "held as, deleted with role"
+    ENVIRONMENTS ||--o{ WORKSPACE_TEAM_ASSIGNMENTS : "scoped to, deleted with environment"
 ```
+
+**workspace-teams (live):** `workspace_team_assignments` is created by changelog `008-create-workspace-team-assignments.yaml`, one changeset `018-create-workspace-team-assignments` (rollback drops the table and every team assignment; no data migration). A workspace's team has no row, id or name: it is the set of rows for that `workspace_id`, so every existing workspace, `Global` included, starts with an empty team. All four foreign keys (`fk_workspace_team_assignments_workspace`, `_user`, `_role`, `_environment`) cascade, so deleting a workspace, user, role or environment removes exactly its team rows in the same statement. A workspace delete refused by the flag foreign keys (`NO ACTION`, SQLSTATE 23503) aborts the statement and keeps the team rows; the cascade keys never raise 23503, so the 409 mapping is unchanged. `ck_workspace_team_assignments_not_admin` refuses the fixed `Admin` id `fb7de667-1ce0-42a8-9cf3-1f6b48bde174` (written now in core `RoleRules.ADMIN_ID` and changesets 012, 013, 014 and 018). Indexes on `user_id` (access query and user cascade), `role_id` and `environment_id` (cascade scans); the key leads with `workspace_id`. A team row never changes `workspaces` or `users` (no version or timestamp moves).
 
 **user-access-control (live):** `users` and `user_role_assignments` are created by changelog `006-create-users.yaml`: `015-create-users` and `016-create-user-role-assignments`, each with a rollback (016 then 015 drops both tables and every user and assignment). All three assignment foreign keys (`fk_user_role_assignments_user`, `_role`, `_environment`) cascade, so deleting a user, a role or an environment removes its assignments in the same statement; an environment delete refused by `fk_workflow_steps_environment` or `fk_feature_flags_environment` aborts the statement and removes none. `Admin` is recognised by role id (`RoleRules.ADMIN_ID`), never by grants, so the assignment's environment has no narrowing effect for it. Changelog `007-feature-flag-environment.yaml`, changeset `017-place-feature-flags-in-environments`, is one atomic changeset: `HALT` precondition (seeded `Dev`, id `01a2afa5-ac00-7000-9573-f3341b7b3b4e`, exists or no flag exists, message says nothing was changed), add nullable `environment_id`, set every flag to `Dev`, set NOT NULL, add FK and index, drop `ux_feature_flags_workspace_name` and add `ux_feature_flags_workspace_env_name`. Rollback restores the old key and fails, changing nothing, if one workspace now holds the same name in two environments; it discards each flag's environment.
 
