@@ -28,6 +28,61 @@
         },
         {
           "requestParam": "client_id",
+          "match": "featurix-user-dev-client",
+          "claims": {
+            "sub": "featurix-user-dev-client",
+            "oid": "e2e-user-dev",
+            "aud": ["featurix-api"],
+            "tid": "11111111-1111-1111-1111-111111111111",
+            "roles": ["reader"]
+          }
+        },
+        {
+          "requestParam": "client_id",
+          "match": "featurix-user-dev-upper-client",
+          "claims": {
+            "sub": "featurix-user-dev-upper-client",
+            "oid": "E2E-USER-DEV",
+            "aud": ["featurix-api"],
+            "tid": "11111111-1111-1111-1111-111111111111",
+            "roles": ["reader"]
+          }
+        },
+        {
+          "requestParam": "client_id",
+          "match": "featurix-user-manager-client",
+          "claims": {
+            "sub": "featurix-user-manager-client",
+            "oid": "e2e-user-manager",
+            "aud": ["featurix-api"],
+            "tid": "11111111-1111-1111-1111-111111111111",
+            "roles": ["reader"]
+          }
+        },
+        {
+          "requestParam": "client_id",
+          "match": "featurix-user-stored-admin-client",
+          "claims": {
+            "sub": "featurix-user-stored-admin-client",
+            "oid": "e2e-user-stored-admin",
+            "aud": ["featurix-api"],
+            "tid": "11111111-1111-1111-1111-111111111111",
+            "roles": ["reader"]
+          }
+        },
+        {
+          "requestParam": "client_id",
+          "match": "featurix-user-unregistered-client",
+          "claims": {
+            "sub": "featurix-user-unregistered-client",
+            "oid": "e2e-user-unregistered",
+            "aud": ["featurix-api"],
+            "tid": "11111111-1111-1111-1111-111111111111",
+            "roles": ["reader"]
+          }
+        },
+        {
+          "requestParam": "client_id",
           "match": "featurix-wrong-audience-client",
           "claims": {
             "sub": "featurix-wrong-audience-client",

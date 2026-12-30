@@ -7,7 +7,7 @@ Path: `server/featurix-api`. Depends on `featurix-core` and `featurix-persistenc
 
 Contract: `docs/api/featurix.openapi.yaml` (`bearerAuth` scheme, reusable 401 and 403 responses).
 
-Every `/api/v1/**` route below requires a valid bearer token (401 `application/problem+json` with `WWW-Authenticate: Bearer` otherwise). POST, PUT and DELETE under `/api/v1/roles/**`, including the grant routes, also need `featurix-admin` in the `roles` claim (403 `application/problem+json` otherwise). Security checks run before body binding and lookup, so 401 and 403 precede every status listed per route. The per-route statuses below do not repeat them.
+Every `/api/v1/**` route below requires a valid bearer token (401 `application/problem+json` with `WWW-Authenticate: Bearer` otherwise). Since user-access-control, stored roles decide writes (403 `application/problem+json` otherwise): POST, PUT and DELETE on roles (incl. grant routes), users (incl. assignments), environments and workflows need an administrator; GET on `/api/v1/users/**` needs an administrator or `Manage-Workspace` on any environment; flag create needs `Manage-Flag` and flag update `Edit-Flag` or `Manage-Flag` on the flag's environment; workspace writes and all other reads need only a valid token. Security checks run before body binding and lookup, so 401 and 403 precede every status listed per route. The per-route statuses below do not repeat them.
 
 | Endpoint | Method | Contract | Status |
 | :-- | :-- | :-- | :-- |
@@ -21,7 +21,7 @@ Every `/api/v1/**` route below requires a valid bearer token (401 `application/p
 | `/api/v1/environments` | POST | 201 with `Location`, `ETag`; 400, 409 | live |
 | `/api/v1/environments/{environmentId}` | GET | 200 with `ETag`; 400, 404 | live |
 | `/api/v1/environments/{environmentId}` | PUT | Optional `If-Match`; 200 with `ETag`; 400, 404, 409, 412 | live |
-| `/api/v1/environments/{environmentId}` | DELETE | Optional `If-Match`; 204; 400, 404, 409 (in use by a workflow), 412 | live |
+| `/api/v1/environments/{environmentId}` | DELETE | Optional `If-Match`; 204; 400, 404, 409 (in use by a workflow or a feature flag; names `NAME (Workspace)`), 412 | live |
 | `/api/v1/workflows` | GET | 200 array ordered by name, no paging | live |
 | `/api/v1/workflows` | POST | 201 with `Location`, `ETag`; 400, 409 | live |
 | `/api/v1/workflows/{workflowId}` | GET | 200 with `ETag`; 400, 404 | live |
@@ -33,9 +33,9 @@ Every `/api/v1/**` route below requires a valid bearer token (401 `application/p
 | `/api/v1/workspaces/{workspaceId}` | PUT | Optional `If-Match`; 200 with `ETag`; 400, 404, 409 (Global name locked, reserved, duplicate, concurrent update), 412 | live |
 | `/api/v1/workspaces/{workspaceId}` | DELETE | Optional `If-Match`; 204; 400, 404, 409 (Global; `workspace-in-use` while the workspace owns or has shared into it a feature flag; concurrent update conflict), 412 | live |
 | `/api/v1/features` | GET | 200 array ordered by name; optional `workspaceName` (default Global, matched ignoring letter case); 400 (`INVALID`, empty name); 404 (`UNKNOWN_WORKSPACE`, unknown name); no paging | live |
-| `/api/v1/features` | POST | 201 with `Location`, `ETag` `"1"`; 400, 409 (`feature-flag-name-clash`, duplicate name) | live |
+| `/api/v1/features` | POST | Required `environmentId`; 201 with `Location`, `ETag` `"1"`, `environment {id, name}`; 400 (incl. `UNKNOWN_ENVIRONMENT`), 409 (`feature-flag-name-clash`, duplicate name in the environment); guarded by `FlagCreateGuardFilter` | live |
 | `/api/v1/features/{featureId}` | GET | 200 with `ETag`; 400, 404 | live |
-| `/api/v1/features/{featureId}` | PUT | Optional `If-Match`; 200 with `ETag` (incremented); 400, 404, 409, 412 | live |
+| `/api/v1/features/{featureId}` | PUT | Optional `If-Match`; 200 with `ETag` (incremented); 400 (incl. `ENVIRONMENT_IMMUTABLE`), 404, 409, 412 | live |
 | `/api/v1/features/{featureId}` | DELETE | 405; deletion is not offered (proposal.md, accepted choices) | live |
 | `/api/v1/responsibilities` | GET | 200 array of `{name, implies}`, eight entries, ordered by name ignoring case; other methods 405 | live |
 | `/api/v1/roles` | GET | 200 array ordered by name ignoring case, no paging; each role has `grants` and `effectiveGrants` | live |
@@ -45,6 +45,13 @@ Every `/api/v1/**` route below requires a valid bearer token (401 `application/p
 | `/api/v1/roles/{roleId}` | DELETE | Optional `If-Match`; 204; 400, 404, 409 (Admin), 412; grants removed with the role | live |
 | `/api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}` | PUT | No body; optional `If-Match`; 200 with the role body; idempotent; 400 (malformed id), 404 (role, responsibility, environment), 412 | live |
 | `/api/v1/roles/{roleId}/grants/{responsibility}/environments/{environmentId}` | DELETE | Optional `If-Match`; 200 with the role body; idempotent; 400, 404, 409 (Admin, even when the grant is not held), 412 | live |
+| `/api/v1/users` | POST | `identity` only; 201 with `Location`, no `ETag`; 400 (incl. `assignments` or unknown property), 409 (duplicate identity, exact match) | live |
+| `/api/v1/users` | GET | 200 array ordered by `lower(identity)` then id, no paging; each user has `assignments` and `effectiveGrants` | live |
+| `/api/v1/users/{userId}` | GET | 200, no `ETag`; 400, 404 | live |
+| `/api/v1/users/{userId}` | DELETE | 204, assignments cascade; `If-Match` ignored; 400, 404 | live |
+| `/api/v1/users/{userId}/assignments` | GET | 200 array in the body's `assignments` order; 404 | live |
+| `/api/v1/users/{userId}/assignments/{roleId}/environments/{environmentId}` | PUT | No body; 200 with the user body; idempotent; 400 (malformed id), 404 (user, role, environment) | live |
+| `/api/v1/users/{userId}/assignments/{roleId}/environments/{environmentId}` | DELETE | 200 with the user body; idempotent; 400, 404 (unknown user, role or environment) | live |
 
 ## Flow
 
@@ -92,7 +99,9 @@ Every `/api/v1/**` route below requires a valid bearer token (401 `application/p
 
 ## Security (`io.featurix.security`, enable-jwt-auth)
 
-- `SecurityConfiguration` holds the one `SecurityWebFilterChain` and the `ReactiveJwtDecoder`. Rules, first match wins: `GET /actuator/health` permit all; POST, PUT, DELETE on `/api/v1/roles/**` need authority `featurix-admin`; any other `/api/v1/**` and any other exchange need authentication. CSRF, form login, HTTP Basic, logout, sessions and the request cache are off; no CORS. The bearer converter ignores the `Authorization` header on the health route.
+- `SecurityConfiguration` holds the one `SecurityWebFilterChain` and the `ReactiveJwtDecoder`. Rules, first match wins: `GET /actuator/health` permit all; POST, PUT, DELETE on `/api/v1/roles/**`, `/users/**`, `/environments/**`, `/workflows/**` go to `AdministrationAccessManager`; GET `/api/v1/users/**` to `UserReadAccessManager`; `PUT /api/v1/features/{id}` to `FlagUpdateAccessManager`; any other `/api/v1/**` and any other exchange need authentication only (workspace writes, other reads, `POST /features`, which `FlagCreateGuardFilter` then guards, and `DELETE /features/{id}`, 405). The `ADMIN_AUTHORITY` constant is removed.
+- **Authorization (user-access-control):** `AccessAuthorizer` (concrete) turns a token into a decision: bootstrap role value in the roles claim allows with no query; otherwise the identity claim (`identityClaim`, a non-blank string, else unregistered with no query) is passed unchanged to `UserRepository.findAccessRows`, and core `AccessRules` decides. The three managers and `FlagCreateGuardFilter` store the `DenialReason` through `Denial` and a denied decision reaches `ProblemAccessDeniedHandler`; `FlagCreateGuardFilter` calls the handler itself so its 403 and WARN line are identical. Each end in `defaultIfEmpty(deny)`; a lookup failure becomes `AccessCheckFailedException`, written as 500 problem+json by `AccessCheckFailureHandler` (a `WebExceptionHandler`, because the controller advice cannot reach the chain). `FlagUpdateAccessManager` reads the flag's environment (`FeatureFlagRepository.findEnvironmentIdById`) only for a registered non-administrator holding an edit-capable grant somewhere; a missing flag, non-UUID id or unheld environment all deny `MISSING_GRANT`.
+- **Users (user-access-control):** `UserController`, `UserMapper` (MapStruct) and `io.featurix.user.model` (`UserRequest`, `UserResponse`, `UserAssignmentResponse`, `IdNameResponse`) in `io.featurix.user`, `UserService` in `io.featurix.user.service`. Reads are one joined statement (one snapshot). Assignment add locks the user row, then role and environment rows; `AssignmentForeignKey` violations map to 404 as a backstop. `UserRequest` rejects `assignments` and unknown properties through the strict codec. Flags: `FeatureFlagService` locks the environment row on create, refuses a differing `environmentId` on update, and `EnvironmentService.delete` builds its 409 from workflow and flag names. CSRF, form login, HTTP Basic, logout, sessions and the request cache are off; no CORS. The bearer converter ignores the `Authorization` header on the health route.
 - The decoder is `NimbusReactiveJwtDecoder` (RS256), built from `jwk-set-uri` or from OIDC discovery at the issuer, both read on first use, not at boot. Validators: `JwtTimestampValidator` (60 s), `JwtIssuerValidator`, `AudienceValidator` (string or array claim), `TenantValidator`. A failure that is not a bad-token failure, such as an unreachable key server, is mapped to a bad-token failure, so the caller gets 401, never 500.
 - `RolesAuthorityConverter` turns the configured roles claim (array or space-delimited string; missing claim gives no authorities) into authorities with no prefix and no case folding.
 - `SecurityProperties` is the validated `featurix.security.*` record (settings in `platform.md`).
@@ -123,6 +132,7 @@ Every `/api/v1/**` route below requires a valid bearer token (401 `application/p
 - **Update semantics (feature-flag-api, design.md, D7 Update, ETag and If-Match, F2, F3):** a malformed `If-Match` is 412 before any lookup (F3). When the owner or name changes, every kept share is re-checked against the new owner and the visible-name rule (F2). The update is a full replacement of the body, and the share list is replaced with it.
 - **Workspace delete reacts to the foreign key (feature-flag-api, design.md, D6 Workspace delete refusal path, F4):** no usage check before delete. Rejected: a usage check before delete (a write can commit in between); `WorkspaceService` reading flag tables directly. The dependency runs `WorkspaceService` → `FeatureFlagService` → repositories, with no cycle.
 - **Filter query in one statement (feature-flag-api, design.md, D8 Filter query):** the flags are the union of owned and shared-in ids, joined to all shares, ordered by `name COLLATE "C"`, then position. Rejected: two statements (kept as the fallback if the joined plan is poor).
+- **Stored-role authorization (user-access-control, design.md):** one concrete `AccessAuthorizer`, three thin chain managers and one create-guard filter; pure rules in core. Rejected: method security, an authorizer interface, a controller guard with `Mono<JsonNode>`, default-deny for every unlisted write. A route-coverage test (`RouteCoverageIT`) fails on any write mapping not classified as administrator-only, flag-update, flag-create or workspace.
 - **Authentication (enable-jwt-auth, design.md):** JWT resource server, authorization in the filter chain rather than `@PreAuthorize` (method security runs after body validation, so a non-admin with a bad body would get 400 not 403), 401 and 403 through `ProblemFactory`, no auth-off toggle. Rejected alternatives are in `platform.md` and the change's `design.md`. `FeatureFlagAnonymousAccessIT` and the four other `*AnonymousAccessIT` classes now assert 401.
 
 - **Role lock order and no grant-side Admin trigger (role-api, design.md, Grant-add versus environment-delete race; Admin is protected):** the lock order is in `platform.md`. Rejected: relying on the foreign key alone; `SERIALIZABLE`. The service is the only protection against losing an Admin grant.
@@ -139,6 +149,10 @@ Every `/api/v1/**` route below requires a valid bearer token (401 `application/p
 - **Rolling deploy window:** an older instance that deletes a workspace owning a flag answers 500, because it does not map the 23503. The window is the older instances' lifetime after the first flag exists.
 - **Real identity provider and claim shape unconfirmed (enable-jwt-auth; owner Sambasiva Reddy):** `tid`, `aud` and `roles` are Entra-style defaults; production is blocked until the real token is checked.
 - **TLS in front of the API undecided (enable-jwt-auth; owner Sambasiva Reddy):** bearer tokens cross plain HTTP until it is decided.
-- **Any valid token may call any non-role API:** tokens do not consult stored roles or grants; per-environment enforcement and user-to-role assignment are not built. No caller-identity audit trail exists.
+- **Workspace writes are still open to any valid token (user-access-control):** gated in stage 2 (`workspace-teams`). No caller-identity audit trail and no assignment audit exist (deferred, Q17).
+- **Bootstrap role is permanent break-glass (user-access-control):** anyone who can mint a token carrying the configured value (default `featurix-admin`, public) is a full administrator on every request, and stored rows cannot reduce it.
+- **Access lookup is uncached and unmeasured (user-access-control):** one statement per guarded write or user read; the performance baseline is pending. Lock order for assignments is reasoned, not measured.
+- **Fail-closed filter path is thinly tested (user-access-control):** HTTP-level 500 for a lookup failure in `FlagCreateGuardFilter` is asserted only as "throws, chain not invoked"; buffer release is argued from code, with no release-count test.
+- **Test-plan coverage (user-access-control):** 153 of 254 plan IDs appear in a test name; the rest are exercised without carrying the ID (tasks.md 12.4).
 - **Open health endpoint:** unauthenticated callers can probe liveness; it shows no details.
 - **JWKS cache lifetime not measured (enable-jwt-auth):** a cached `kid` with new key material is not refetched (401 `invalid signature`); only reachable with the mock.

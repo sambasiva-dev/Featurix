@@ -1,10 +1,10 @@
 # Dashboard and Access
 
-The visual dashboard, roles, and role-based access. The dashboard is `planned` — nothing is built yet. Role definitions and role-based access for other software are `delivered`: callers must prove who they are, and only holders of the administrator permission can change roles. Assigning people to roles, dashboard sign-in screens and enforcing each role's per-environment responsibilities are `planned` and not built.
+The visual dashboard, roles, users and role-based access. The dashboard is `planned` — nothing is built yet. Role definitions, the user register, role assignments and role-based access for other software are `delivered`: callers must prove who they are, and stored roles decide who may change flags, environments, workflows, roles and users. Dashboard sign-in screens, gating of workspace changes and teams are `planned` and not built.
 
 ## Overview
 
-The organisation defines roles: named sets of responsibilities, each held for particular environments. There are eight fixed responsibilities (View-Flag, Edit-Flag, Manage-Flag, View-Environment, View-Workflow, View-Workspace, Manage-Workspace, Approve-Propagation); "Manage" means create, edit and delete and includes the lesser responsibilities for that kind of item. Six roles are provided from the first start: Admin, Developer, Tester, Team-Lead, Manager and Business-Owner. Roles are offered to other software only: there are no screens. Every caller, person or other system, must prove who they are before using the platform (BR-68). Who may change roles is decided by the administrator permission held by the caller (BR-71), not by the roles and responsibilities stored here; those are recorded but not yet used to decide anything. Assigning people to roles is planned and not built.
+The organisation defines roles: named sets of responsibilities, each held for particular environments. There are eight fixed responsibilities (View-Flag, Edit-Flag, Manage-Flag, View-Environment, View-Workflow, View-Workspace, Manage-Workspace, Approve-Propagation); "Manage" means create, edit and delete and includes the lesser responsibilities for that kind of item. Six roles are provided from the first start: Admin, Developer, Tester, Team-Lead, Manager and Business-Owner. Roles are offered to other software only: there are no screens. Every caller, person or other system, must prove who they are before using the platform (BR-68). Administrators keep a register of users and give each user a role on a single environment; the user then holds that role's responsibilities on that environment only (BR-76, BR-77). The stored roles decide who may change flags, environments, workflows, roles and users (BR-78); workspace changes stay open to any signed-in caller until a later stage. A break-glass administrator value in the caller's proof always acts as Admin, so the first administrator can be set up (BR-79, BR-71).
 
 ## Journeys
 
@@ -41,9 +41,29 @@ The organisation defines roles: named sets of responsibilities, each held for pa
 4. The health check needs no proof.
 
 ### Journey: Administer roles
-1. A caller holding the administrator permission creates, changes or removes a role, or gives or takes away a responsibility.
-2. A signed-in caller without that permission is refused as not permitted, and nothing changes.
+1. An administrator creates, changes or removes a role, or gives or takes away a responsibility.
+2. A signed-in caller who is not an administrator is refused as not permitted, and nothing changes.
 3. Any signed-in caller can view roles and responsibilities.
+
+### Journey: Register a user
+1. An administrator supplies the user's identity value, as it appears in that person's sign-in proof.
+2. The user is added with no roles. A repeated identity, a blank one or one over 255 characters is refused.
+3. An administrator can list users, view one user with their roles and effective responsibilities, and remove a user, which removes their assignments.
+
+### Journey: Give or take away a role on an environment
+1. An administrator picks a user, a role and an environment and gives the role; the user holds its responsibilities on that environment only.
+2. Giving the same assignment again, or taking away one that is not there, succeeds and changes nothing.
+3. An unknown user, role or environment is reported as not found and nothing changes.
+4. A user's assignments can be listed, ordered by role name then environment name. The next change the user makes already reflects it.
+
+### Journey: Set up the first administrator
+1. A caller whose proof carries the break-glass administrator value registers a user.
+2. The caller gives that user the Admin role on any environment; the user is now an administrator everywhere.
+3. The break-glass value keeps working. Removing the last stored administrator is allowed.
+
+### Journey: Read the user register
+1. An administrator, or a user holding Manage-Workspace on at least one environment, lists users, views one user or views a user's assignments.
+2. Everyone else, including other systems with no user, unregistered callers and users with no assignments, is refused as not permitted, even for a user that does not exist.
 
 ## Business rules
 
@@ -62,8 +82,17 @@ The organisation defines roles: named sets of responsibilities, each held for pa
 | BR-66 | A role request that is badly formed, too large to accept, or contains details the platform does not recognise (such as responsibilities supplied while creating or changing a role) is refused as a whole, and nothing changes. | role-api |
 | BR-68 | Every request to the platform must prove who is asking, whether a person or another system. A request with no proof, or with proof that is altered, unreadable or of the wrong kind, is refused as not signed in. Nothing, in any setup, turns this off. This change breaks anyone who used the platform without signing in. | enable-jwt-auth |
 | BR-69 | Proof is accepted only if it is genuine, comes from the organisation's trusted identity provider, is for the organisation the platform is set up for, is meant for this platform, and has not expired or not yet started. A minute of clock difference either way is tolerated. Proof for another organisation or audience, expired proof or forged proof is refused as not signed in, and the refusal looks the same whatever the cause. | enable-jwt-auth |
-| BR-70 | Any signed-in caller can view and manage environments, workflows, workspaces and feature flags, and can view roles and responsibilities. Roles and responsibilities stored in the platform play no part in this decision. | enable-jwt-auth |
-| BR-71 | Only callers holding the administrator permission can create, change or remove a role, or give or take away its responsibilities. A signed-in caller without it is refused as not permitted and nothing changes. The permission must be held exactly as named; it is separate from the stored role called Admin, which grants no access. Every provided role other than Admin can still be changed, given or relieved of responsibilities, or removed by such a caller (Admin stays protected, BR-62). | enable-jwt-auth |
+| BR-70 | Any signed-in caller can view environments, workflows, workspaces, feature flags, roles and responsibilities, and can change workspaces. Changes to flags, environments, workflows, roles and users are decided by stored roles (BR-78). Viewing the user register is restricted (BR-81). | enable-jwt-auth; amended by user-access-control |
+| BR-71 | Only administrators can create, change or remove a role, or give or take away its responsibilities. An administrator is the break-glass caller (the configured administrator value held exactly as named in the proof) or a registered user assigned Admin (BR-79). A signed-in caller who is neither is refused as not permitted and nothing changes. Every provided role other than Admin can still be changed, given or relieved of responsibilities, or removed by an administrator (Admin stays protected, BR-62). | enable-jwt-auth; amended by user-access-control |
+| BR-76 | Users are kept in a register managed only by administrators. A user is recognised by one identity value from the sign-in proof, which is required, at most 255 characters, and compared exactly, capital letters and spaces included. A repeated identity is refused. Removing a user removes their assignments. The identity is not treated as personal data. | user-access-control |
+| BR-77 | An assignment is a user, a role and an environment. The user holds the role's responsibilities on that environment only, with the lesser ones each includes. A user may hold several assignments, combined without repeats. Repeating, or removing an assignment that is not there, succeeds with no change. An unknown user, role or environment is not found. Removing a role or an environment removes its assignments. | user-access-control |
+| BR-78 | Stored roles decide who may change flags, environments, workflows, roles, users and assignments. Workspace changes stay open to any signed-in caller until a later stage. Viewing stays open to any signed-in caller, except the user register (BR-81). A caller whose proof names no registered user, or a user with no assignments, can only view. | user-access-control |
+| BR-79 | Anyone assigned Admin on any one environment is an administrator everywhere. A caller whose proof carries the configured administrator value always acts as Admin, even when stored administrators exist, and needs no registration. Removing the last stored administrator is allowed. | user-access-control |
+| BR-80 | Defining a flag needs Manage-Flag, and changing one needs Edit-Flag or Manage-Flag, on the flag's own environment; administrators may do both anywhere. A caller without that is refused as not permitted before details are checked or the flag looked up, so they learn nothing about whether it exists. Removing a flag is not offered (BR-52); when it is, it will need Manage-Flag on the flag's environment. | user-access-control |
+| BR-81 | Viewing the user register needs administrator rights or Manage-Workspace on at least one environment, decided by the responsibility held, never by the role's name. Everyone else, including other systems with no user, is refused as not permitted, even for a user that does not exist. | user-access-control |
+| BR-82 | Approve-Propagation gives no right to change anything yet; its meaning is left to a later specification. | user-access-control |
+| BR-83 | The platform does not start unless it is told which part of the sign-in proof identifies a user; there is no default. The break-glass administrator value is also configurable, defaulting to `featurix-admin`. | user-access-control; extends BR-74 |
+| BR-84 | A change to a user's assignments or a role's responsibilities decides that user's next change; no stale decision is made. | user-access-control |
 | BR-72 | Checks run in a fixed order: signed in, then permitted, then whether the details are valid and the item exists. A caller who is refused at an earlier step learns nothing about whether an item exists or its details are valid. | enable-jwt-auth |
 | BR-73 | Only the health check is open without proof. Every other address, including documentation and addresses the platform does not offer, needs sign-in first. | enable-jwt-auth |
 | BR-74 | The platform does not start unless the trusted identity provider, the organisation and the intended audience are all set up. | enable-jwt-auth |
@@ -82,10 +111,15 @@ The organisation defines roles: named sets of responsibilities, each held for pa
 | Responsibilities per environment | Give or take away a responsibility for a role on a single environment; see what a role effectively holds | delivered |
 | Provided roles | Admin, Developer, Tester, Team-Lead, Manager and Business-Owner ready on a new installation | delivered |
 | Protected Admin | Admin cannot be renamed, removed or stripped of responsibilities | delivered |
-| Role-based access | Callers must prove who they are; only administrators change roles and their responsibilities | delivered (for other software; no screens) |
+| Role-based access | Callers must prove who they are; stored roles decide who changes flags, environments, workflows, roles and users | delivered (for other software; no screens) |
+| User register | Administrators add, list, view and remove users | delivered (for other software; no screens) |
+| Role assignments per environment | Give a user a role on one environment; effective responsibilities shown | delivered |
+| First administrator and break-glass access | Set up the first Admin; an always-available administrator | delivered |
+| Per-environment responsibility enforcement | Each role's responsibilities decide what a caller may do on each environment | delivered for flag changes; environment, workflow, role and user changes are administrator-only; workspace changes stay open (planned, later stage) |
 | Dashboard sign-in screens | People sign in through the dashboard | planned — not built |
-| Per-environment responsibility enforcement | Each role's responsibilities decide what a caller may do on each environment | planned — not built; stored responsibilities are not yet checked |
-| Assigning people to roles, first Admin | Put users into roles and set up the first Admin | planned — later change |
+| Teams and workspace change gating | Teams; gate workspace changes by role | planned — later stage (`workspace-teams`) |
+| Record of who changed what, assignment audit, decision caching | Know who did what; faster access checks | planned — not built |
+| Meaning of Approve-Propagation | Approval rights for promotion | planned — not built |
 
 ## Open questions
 
@@ -93,4 +127,6 @@ The organisation defines roles: named sets of responsibilities, each held for pa
 | :-- | :-- | :-- | :-- |
 | OQ-6 | Which identity provider will the organisation really use, and what exactly does its proof of identity contain? Not confirmed; to be settled before production. | Sambasiva Reddy | BR-69, BR-71 |
 | OQ-7 | How will traffic to the platform be protected in transit? Undecided. | Sambasiva Reddy | BR-68 |
-| OQ-5 | Once users can be put into roles, must the platform always keep at least one Admin user? **Deferred** to the later change that assigns users to roles. | Sambasiva Reddy | BR-62 |
+| OQ-5 | Must the platform always keep at least one Admin user? **Provisionally answered:** no; removing the last stored administrator is allowed because the break-glass administrator always remains. | Sambasiva Reddy | BR-62, BR-79 |
+| OQ-8 | How many users are expected, and should access decisions be remembered for speed? Not set; **deferred** to a future specification. | Sambasiva Reddy | BR-84 |
+| OQ-9 | Should changes to assignments be recorded, and who made each change? **Deferred** to a future specification. | Sambasiva Reddy | BR-75 |

@@ -7,6 +7,11 @@
 // Nothing here is a measured baseline. The SLI thresholds below are PROPOSED (see performance-test.md, section 1).
 import http from 'k6/http';
 import { check, fail } from 'k6';
+import { bearer, bootstrapToken } from './auth.js';
+
+// user-access-control: every route now needs a bearer token and a flag needs an `environmentId`. These profiles use the
+// BOOTSTRAP token (no user lookup), so their figures stay comparable to the pre-change baseline. The cost of the stored
+// access lookup is measured by access-control-*.js, not here.
 
 export const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 
@@ -44,9 +49,10 @@ export function phaseOf(data) {
 }
 
 /** Request parameters carrying the op and phase tags. `json` sends a JSON body; `headers` and `params` extend them. */
-export function reqParams(op, phase, { json = false, headers = {}, params } = {}) {
+export function reqParams(op, phase, { json = false, headers = {}, params, token } = {}) {
   const base = json ? JSON_BODY : ACCEPT_ONLY;
-  const p = { headers: { ...base, ...headers }, tags: { op, phase } };
+  const auth = token ? bearer(token) : {};
+  const p = { headers: { ...base, ...auth, ...headers }, tags: { op, phase } };
   if (params !== undefined) {
     p.params = params;
   }
@@ -65,11 +71,12 @@ export function headerOf(res, name) {
 }
 
 /** A feature-flag request body. Names are sent in the case the caller chose; the server stores them uppercase. */
-export function flagBody({ name, workspaceId, sharedWorkspaces = [], status = false, value = { enabled: true } }) {
+export function flagBody({ name, workspaceId, environmentId, sharedWorkspaces = [], status = false, value = { enabled: true } }) {
   return JSON.stringify({
     name,
     description: 'performance probe',
     workspaceId,
+    environmentId,
     sharedWorkspaces,
     type: 'BOOLEAN',
     value,
@@ -78,10 +85,10 @@ export function flagBody({ name, workspaceId, sharedWorkspaces = [], status = fa
 }
 
 // Setup-time creates. A failure here aborts the run: no profile result can be trusted without its fixture.
-function mustCreate(path, body, op) {
+export function mustCreate(path, body, op, token) {
   // flagBody() already returns a JSON string; serialise only plain objects so the body is not encoded twice.
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
-  const res = http.post(url(path), payload, reqParams(op, 'seed', { json: true }));
+  const res = http.post(url(path), payload, reqParams(op, 'seed', { json: true, token }));
   if (res.status !== 201) {
     fail(`${op} expected 201, got ${res.status}: ${res.body}`);
   }
@@ -97,25 +104,28 @@ function mustCreate(path, body, op) {
  */
 export function setupFixture({ seedCount, warmupMs }) {
   const run = runId();
-  const dev = mustCreate(ENVIRONMENTS, { name: `perf-${run}-dev`, description: 'performance environment' }, 'seed');
-  const stage = mustCreate(ENVIRONMENTS, { name: `perf-${run}-stage`, description: 'performance environment' }, 'seed');
+  const token = bootstrapToken();
+  const dev = mustCreate(ENVIRONMENTS, { name: `perf-${run}-dev`, description: 'performance environment' }, 'seed', token);
+  const stage = mustCreate(ENVIRONMENTS, { name: `perf-${run}-stage`, description: 'performance environment' }, 'seed', token);
   const workflow = mustCreate(WORKFLOWS, {
     name: `perf-${run}-release`,
     description: 'performance workflow',
     environmentIds: [dev.id, stage.id],
-  }, 'seed');
+  }, 'seed', token);
 
   const names = { a: `perf-${run}-ws-a`, b: `perf-${run}-ws-b`, c: `perf-${run}-ws-c` };
-  const wsA = mustCreate(WORKSPACES, { name: names.a, description: 'performance workspace', defaultWorkflowId: workflow.id }, 'seed');
-  const wsB = mustCreate(WORKSPACES, { name: names.b, description: 'performance workspace', defaultWorkflowId: workflow.id }, 'seed');
-  const wsC = mustCreate(WORKSPACES, { name: names.c, description: 'performance workspace', defaultWorkflowId: workflow.id }, 'seed');
+  const wsA = mustCreate(WORKSPACES, { name: names.a, description: 'performance workspace', defaultWorkflowId: workflow.id }, 'seed', token);
+  const wsB = mustCreate(WORKSPACES, { name: names.b, description: 'performance workspace', defaultWorkflowId: workflow.id }, 'seed', token);
+  const wsC = mustCreate(WORKSPACES, { name: names.c, description: 'performance workspace', defaultWorkflowId: workflow.id }, 'seed', token);
 
   for (let index = 0; index < seedCount; index += 1) {
-    mustCreate(FEATURES, flagBody({ name: `perf-${run}-s${index}`, workspaceId: wsC.id }), 'seed');
+    mustCreate(FEATURES, flagBody({ name: `perf-${run}-s${index}`, workspaceId: wsC.id, environmentId: dev.id }), 'seed', token);
   }
 
   return {
     run,
+    token,
+    environmentId: dev.id,
     seedCount,
     warmupMs,
     workspaceA: wsA.id,
@@ -135,7 +145,10 @@ export function flagLifecycle(data) {
   const phase = phaseOf(data);
   const name = `perf-${data.run}-v${__VU}i${__ITER}`;
 
-  let res = http.post(url(FEATURES), flagBody({ name, workspaceId: data.workspaceA }), reqParams('create', phase, { json: true }));
+  const environmentId = data.environmentId;
+  const token = data.token;
+
+  let res = http.post(url(FEATURES), flagBody({ name, workspaceId: data.workspaceA, environmentId }), reqParams('create', phase, { json: true, token }));
   check(res, { 'create returns 201': (r) => r.status === 201 }, { op: 'create', phase });
   if (res.status !== 201) {
     return;
@@ -143,29 +156,29 @@ export function flagLifecycle(data) {
   const id = res.json('id');
   let etag = headerOf(res, 'ETag');
 
-  res = http.get(url(`${FEATURES}/${id}`), reqParams('get', phase));
+  res = http.get(url(`${FEATURES}/${id}`), reqParams('get', phase, { token }));
   check(res, { 'get returns 200': (r) => r.status === 200 }, { op: 'get', phase });
 
   res = http.put(
     url(`${FEATURES}/${id}`),
-    flagBody({ name, workspaceId: data.workspaceA, status: true, value: { enabled: false } }),
-    reqParams('update', phase, { json: true, headers: { 'If-Match': etag } }),
+    flagBody({ name, workspaceId: data.workspaceA, environmentId, status: true, value: { enabled: false } }),
+    reqParams('update', phase, { json: true, headers: { 'If-Match': etag }, token }),
   );
   check(res, { 'update returns 200': (r) => r.status === 200 }, { op: 'update', phase });
   etag = headerOf(res, 'ETag') || etag;
 
   res = http.put(
     url(`${FEATURES}/${id}`),
-    flagBody({ name, workspaceId: data.workspaceA, sharedWorkspaces: [data.workspaceB], status: true, value: { enabled: false } }),
-    reqParams('update_share', phase, { json: true, headers: { 'If-Match': etag } }),
+    flagBody({ name, workspaceId: data.workspaceA, environmentId, sharedWorkspaces: [data.workspaceB], status: true, value: { enabled: false } }),
+    reqParams('update_share', phase, { json: true, headers: { 'If-Match': etag }, token }),
   );
   check(res, { 'share returns 200': (r) => r.status === 200 }, { op: 'update_share', phase });
   etag = headerOf(res, 'ETag') || etag;
 
   res = http.put(
     url(`${FEATURES}/${id}`),
-    flagBody({ name, workspaceId: data.workspaceA, sharedWorkspaces: [], status: true, value: { enabled: false } }),
-    reqParams('update', phase, { json: true, headers: { 'If-Match': etag } }),
+    flagBody({ name, workspaceId: data.workspaceA, environmentId, sharedWorkspaces: [], status: true, value: { enabled: false } }),
+    reqParams('update', phase, { json: true, headers: { 'If-Match': etag }, token }),
   );
   check(res, { 'unshare returns 200': (r) => r.status === 200 }, { op: 'update', phase });
 
@@ -177,7 +190,7 @@ export function listSeeded(data) {
   const phase = phaseOf(data);
   // k6 has no request-level query option, so the filter is put in the URL. A `params` entry is ignored and would list the Global default instead.
   const query = `?workspaceName=${encodeURIComponent(data.workspaceCName)}`;
-  const res = http.get(`${url(FEATURES)}${query}`, reqParams('list_seeded', phase));
+  const res = http.get(`${url(FEATURES)}${query}`, reqParams('list_seeded', phase, { token: data.token }));
   check(res, {
     'list of seeded workspace returns 200': (r) => r.status === 200,
     'list of seeded workspace returns exactly the seeded flags': (r) => {
@@ -190,7 +203,7 @@ export function listSeeded(data) {
 /** The Global default list, with no filter. Its size is whatever Global holds, so it is meaningful only on a clean database. */
 export function listGlobal(data) {
   const phase = phaseOf(data);
-  const res = http.get(url(FEATURES), reqParams('list_global', phase));
+  const res = http.get(url(FEATURES), reqParams('list_global', phase, { token: data.token }));
   check(res, {
     'global default list returns 200': (r) => r.status === 200,
     'global default list is an array': (r) => Array.isArray(r.json()),
