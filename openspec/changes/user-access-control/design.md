@@ -211,3 +211,11 @@ Apply-phase spike for tasks 1.1 and 1.2, recorded in `interview.md` Q27. Spring 
 | No body | 400 `malformed-request`; handler not run | 400 `malformed-request`; handler ran, body never delivered |
 
 Not covered by the spike, to verify when building: the principal is available to a filter placed after `AUTHORIZATION`; the 500 problem body for a manager or filter error; buffer release in the replay decorator.
+
+### Filter checks (task 1.2), recorded at apply time
+
+Observed on the real chain through `FlagCreateGuardFilterTest`, `FlagWriteAuthorizationIT`, `AccessCheckOrderIT` and `AdministrationFailClosedIT`, not a separate throwaway test:
+
+- **(a)** The `Authentication` with the JWT is available to a `WebFilter` registered with `addFilterAfter(..., SecurityWebFiltersOrder.AUTHORIZATION)` (`ReactiveSecurityContextHolder`). A missing token is answered 401 before the filter runs (UAC-AUT-24). Finding: the filter's own `Mono<Void>` completes empty after a denial, so "no authentication" is told apart with `Optional` before the guard runs, not with `switchIfEmpty`.
+- **(b)** A failed lookup in the filter or a manager surfaces as `AccessCheckFailedException`, answered 500 problem+json by `AccessCheckFailureHandler` (manager path asserted by `AdministrationFailClosedIT`; filter path asserted only as "throws, chain not invoked, status unset" in `FlagCreateGuardFilterTest`, with no HTTP-level 500 test for the filter).
+- **(c)** Buffer release: `bytesOf` releases the joined buffer in a `finally`, and the replayed body is a fresh wrapped array (nothing to release). "Released exactly once" is argued from the code and the `DataBufferUtils.join` overflow contract; no test counts releases.
