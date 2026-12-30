@@ -139,7 +139,7 @@ class RoleDatabaseRulesIT extends AbstractRoleIT {
         execute(insertGrant(ADMIN, "Manage-Flag", dev));
         expectRefusal("DELETE FROM roles WHERE id = '" + ADMIN + "'", "23001", "Admin role");
 
-        execute("TRUNCATE TABLE roles, workspaces, workflows, environments CASCADE");
+        execute("TRUNCATE TABLE users, roles, workspaces, workflows, environments CASCADE");
 
         assertEquals(0L, scalar("SELECT count(*) FROM roles"));
         assertEquals(0L, scalar("SELECT count(*) FROM role_grants"));

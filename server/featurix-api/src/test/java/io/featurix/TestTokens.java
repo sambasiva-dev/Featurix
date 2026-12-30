@@ -164,6 +164,18 @@ public final class TestTokens {
     }
 
     /**
+     * Returns a valid token without roles that carries one identity claim, so a registered user can be matched.
+     * Every other claim keeps its default value.
+     *
+     * @param claimName name of the identity claim, such as {@code oid}
+     * @param value identity value, passed through unchanged
+     * @return signed token
+     */
+    public String withIdentity(String claimName, String value) {
+        return spec().claim(claimName, value).sign();
+    }
+
+    /**
      * Returns a valid token carrying the roles under a custom claim name and no {@code roles} claim.
      *
      * @param claimName name of the roles claim
