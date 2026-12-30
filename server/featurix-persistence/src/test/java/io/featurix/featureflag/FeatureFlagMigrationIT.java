@@ -30,7 +30,7 @@ class FeatureFlagMigrationIT {
      * Changesets 008 to 017 rolled back newest first: the flag environment changeset (017), the two user changesets (015 and 016) and the five role
      * changesets (010 to 014) come after the two feature flag changesets (008 and 009), so they are rolled back first.
      */
-    private static final int FEATURE_FLAG_CHANGESETS = 2 + 5 + 2 + 1;
+    private static final int FEATURE_FLAG_CHANGESETS = 2 + 5 + 2 + 1 + 1;
 
     private static PostgreSQLContainer container;
     private FeatureFlagSql sql;

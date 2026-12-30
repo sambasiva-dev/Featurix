@@ -89,6 +89,7 @@ abstract class AbstractApiIT {
      */
     protected void clearAll() {
         execute("DELETE FROM feature_flags");
+        execute("DELETE FROM workspace_team_assignments");
         execute("TRUNCATE TABLE users, roles, workspaces, workflows, environments CASCADE");
     }
 

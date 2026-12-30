@@ -139,7 +139,7 @@ class FeatureFlagEnvironmentMigrationIT {
         sql.insertFlagIn(UUID.randomUUID(), workspace, UUID.fromString(DEV_ID), "PAYMENTS-API", "Dev", "BOOLEAN",
                 BOOLEAN_JSON);
 
-        LiquibaseTestSupport.rollback(container, 1);
+        LiquibaseTestSupport.rollback(container, 2);
 
         assertEquals(1L, sql.count("SELECT count(*) FROM pg_indexes WHERE indexname = 'ux_feature_flags_workspace_name'"));
         assertEquals(0L, sql.count("SELECT count(*) FROM information_schema.columns WHERE table_name = 'feature_flags'"
@@ -149,7 +149,7 @@ class FeatureFlagEnvironmentMigrationIT {
         LiquibaseTestSupport.migrate(container);
         sql.insertFlagIn(UUID.randomUUID(), workspace, staging, "PAYMENTS-API", "Staging", "BOOLEAN", BOOLEAN_JSON);
 
-        assertThrows(Exception.class, () -> LiquibaseTestSupport.rollback(container, 1));
+        assertThrows(Exception.class, () -> LiquibaseTestSupport.rollback(container, 2));
         assertEquals(1L, sql.count("SELECT count(*) FROM information_schema.columns WHERE table_name = 'feature_flags'"
                 + " AND column_name = 'environment_id'"));
         assertEquals(1L, sql.count("SELECT count(*) FROM pg_indexes WHERE indexname = 'ux_feature_flags_workspace_env_name'"));

@@ -1,0 +1,94 @@
+databaseChangeLog:
+  # Changeset 018 follows 017 (the flag environment migration in 007-feature-flag-environment.yaml).
+  #
+  # The team of a workspace has no row of its own: it is the set of (user, role, environment) rows held through that
+  # workspace, so an existing workspace, Global included, simply starts with an empty team and nothing is migrated.
+  # All four foreign keys cascade, so deleting a workspace, user, role or environment removes exactly its team rows.
+  # The check keeps the fixed Admin role out of any team even for a writer that bypasses the API; it repeats an API
+  # rule as a constraint and decides nothing. Rolling back drops the table and every team assignment in it.
+
+  - changeSet:
+      id: 018-create-workspace-team-assignments
+      author: featurix
+      changes:
+        - createTable:
+            tableName: workspace_team_assignments
+            columns:
+              - column:
+                  name: workspace_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: environment_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: workspace_team_assignments
+            columnNames: workspace_id, user_id, role_id, environment_id
+            constraintName: pk_workspace_team_assignments
+        - addForeignKeyConstraint:
+            baseTableName: workspace_team_assignments
+            baseColumnNames: workspace_id
+            constraintName: fk_workspace_team_assignments_workspace
+            referencedTableName: workspaces
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: workspace_team_assignments
+            baseColumnNames: user_id
+            constraintName: fk_workspace_team_assignments_user
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: workspace_team_assignments
+            baseColumnNames: role_id
+            constraintName: fk_workspace_team_assignments_role
+            referencedTableName: roles
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: workspace_team_assignments
+            baseColumnNames: environment_id
+            constraintName: fk_workspace_team_assignments_environment
+            referencedTableName: environments
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: workspace_team_assignments
+            indexName: ix_workspace_team_assignments_user
+            columns:
+              - column:
+                  name: user_id
+        - createIndex:
+            tableName: workspace_team_assignments
+            indexName: ix_workspace_team_assignments_role
+            columns:
+              - column:
+                  name: role_id
+        - createIndex:
+            tableName: workspace_team_assignments
+            indexName: ix_workspace_team_assignments_environment
+            columns:
+              - column:
+                  name: environment_id
+        - sql:
+            comment: "The fixed Admin role is organisation-wide and is never held through a team."
+            sql: |-
+              ALTER TABLE workspace_team_assignments ADD CONSTRAINT ck_workspace_team_assignments_not_admin
+                CHECK (role_id <> 'fb7de667-1ce0-42a8-9cf3-1f6b48bde174')
+      rollback:
+        - dropTable:
+            tableName: workspace_team_assignments

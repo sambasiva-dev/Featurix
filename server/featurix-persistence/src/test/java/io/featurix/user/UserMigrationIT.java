@@ -38,7 +38,7 @@ class UserMigrationIT {
     private static final int BEFORE_USERS = 14;
 
     /** Changesets 015 and 016: the user migration. */
-    private static final int USER_CHANGESETS = 2 + 1;
+    private static final int USER_CHANGESETS = 2 + 1 + 1;
 
     private static PostgreSQLContainer container;
 
