@@ -80,7 +80,7 @@ class FeatureFlagDescriptionRulesTest {
     }
 
     private static FeatureFlag flagWithDescription(String description) {
-        return new FeatureFlag("payments-api", description, FeatureFlagRequests.OWNER, List.of(),
+        return new FeatureFlag("payments-api", description, FeatureFlagRequests.OWNER, FeatureFlagRequests.ENVIRONMENT, List.of(),
                 FeatureFlagType.BOOLEAN,
                 FeatureFlagValue.of(FeatureFlagType.BOOLEAN, FeatureFlagRequests.json("{\"enabled\":true}")), false);
     }

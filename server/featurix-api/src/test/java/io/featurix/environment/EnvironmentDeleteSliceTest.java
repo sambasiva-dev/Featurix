@@ -55,6 +55,9 @@ class EnvironmentDeleteSliceTest {
     @Mock
     private WorkflowService workflowService;
 
+    @Mock
+    private io.featurix.featureflag.service.FeatureFlagService featureFlagService;
+
     private JsonMapper jsonMapper;
     private LocalValidatorFactoryBean validator;
     private WebTestClient client;
@@ -65,7 +68,9 @@ class EnvironmentDeleteSliceTest {
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         EnvironmentService service = new EnvironmentService(environmentRepository,
-                Clock.fixed(NOW, ZoneOffset.UTC), new EnvironmentMapperImpl(), workflowService);
+                Clock.fixed(NOW, ZoneOffset.UTC), new EnvironmentMapperImpl(), workflowService,
+                featureFlagService);
+        lenient().when(featureFlagService.namesUsingEnvironment(any())).thenReturn(Mono.just(List.of()));
         client = WebTestClient
                 .bindToController(new EnvironmentController(service, new EnvironmentMapperImpl()))
                 .controllerAdvice(new ApiExceptionHandler())

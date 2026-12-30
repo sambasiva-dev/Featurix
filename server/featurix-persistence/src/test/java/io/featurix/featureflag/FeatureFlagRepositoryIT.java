@@ -75,6 +75,7 @@ class FeatureFlagRepositoryIT {
     @BeforeEach
     void emptyTables() throws Exception {
         sql = new FeatureFlagSql(container);
+        sql.ensureDev();
         sql.execute("TRUNCATE TABLE workspaces CASCADE");
         shares = new FeatureFlagShareWriter(databaseClient);
     }
@@ -149,7 +150,8 @@ class FeatureFlagRepositoryIT {
         sql.insertShare(sharedA, payments, 0);
         sql.insertShare(sharedB, payments, 1);
 
-        assertEquals(List.of("A-FLAG", "B-FLAG"), flags.findNamesUsingWorkspace(payments).collectList().block());
+        assertEquals(List.of("A-FLAG:Dev", "B-FLAG:Dev"), flags.findUsageOfWorkspace(payments)
+                .map(usage -> usage.name() + ":" + usage.qualifier()).collectList().block());
     }
 
     /** PIT-LIST-03: the case-insensitive workspace lookup finds the workspace by a name in another letter case. */
@@ -187,7 +189,7 @@ class FeatureFlagRepositoryIT {
 
     private static FeatureFlagEntity flag(UUID id, UUID workspace, String description, String valueJson,
             boolean status, long version) {
-        return new FeatureFlagEntity(id, workspace, "PAYMENTS-API", description, "BOOLEAN", Json.of(valueJson),
+        return new FeatureFlagEntity(id, workspace, UUID.fromString(FeatureFlagSql.DEV_ID), "PAYMENTS-API", description, "BOOLEAN", Json.of(valueJson),
                 status, TIME, TIME, version);
     }
 }

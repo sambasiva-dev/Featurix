@@ -13,6 +13,7 @@ import tools.jackson.databind.JsonNode;
  * @param name stored uppercase name
  * @param description stored description
  * @param workspaceId owning workspace
+ * @param environment environment the flag lives in, by identifier and current name
  * @param sharedWorkspaces shared workspace identifiers in submitted order, empty when none
  * @param type wire name of the type, such as {@code ROLE-BASED}
  * @param value normalised value tree
@@ -25,6 +26,7 @@ public record FeatureFlagResponse(
         String name,
         String description,
         UUID workspaceId,
+        FlagEnvironmentResponse environment,
         List<UUID> sharedWorkspaces,
         String type,
         JsonNode value,

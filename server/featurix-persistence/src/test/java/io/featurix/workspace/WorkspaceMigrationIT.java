@@ -48,7 +48,7 @@ class WorkspaceMigrationIT {
      * role tables, seeds and guard) and 015 and 016 (the user tables). Rollback runs newest first, so a rollback that targets the workspace changesets
      * must roll these back first.
      */
-    private static final int CHANGESETS_AFTER_WORKSPACES = 7 + 2;
+    private static final int CHANGESETS_AFTER_WORKSPACES = 7 + 2 + 1;
 
     private static PostgreSQLContainer container;
 
@@ -186,7 +186,8 @@ class WorkspaceMigrationIT {
                         "013-seed-role-grants",
                         "014-guard-admin-role",
                         "015-create-users",
-                        "016-create-user-role-assignments"),
+                        "016-create-user-role-assignments",
+                        "017-place-feature-flags-in-environments"),
                 rows("SELECT id FROM databasechangelog ORDER BY orderexecuted"));
     }
 

@@ -13,6 +13,8 @@ import io.featurix.core.featureflag.FeatureFlagNameClashException;
 import io.featurix.core.featureflag.FeatureFlagNotFoundException;
 import io.featurix.core.featureflag.FeatureFlagSharingException;
 import io.featurix.core.featureflag.FeatureFlagValidationException;
+import io.featurix.core.featureflag.FeatureFlagEnvironmentChangeException;
+import io.featurix.core.featureflag.UnknownFeatureFlagEnvironmentException;
 import io.featurix.core.featureflag.UnknownFeatureFlagWorkspaceException;
 import io.featurix.core.featureflag.UnknownWorkspaceNameException;
 import io.featurix.core.role.AdminRoleDeletionException;
@@ -409,7 +411,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(EnvironmentInUseException.class)
     public ResponseEntity<ProblemDetail> handleEnvironmentInUse(EnvironmentInUseException exception,
             ServerWebExchange exchange) {
-        return problemResponse(ProblemFactory.environmentInUse(exchange, exception.workflowNames()));
+        return problemResponse(ProblemFactory.environmentInUse(exchange, exception.workflowNames(), exception.flagNames()));
     }
 
     /**
@@ -542,6 +544,34 @@ public class ApiExceptionHandler {
                 : exception.field();
         return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
                 field, "UNKNOWN_WORKSPACE", "No workspace matches this value."))));
+    }
+
+    /**
+     * Maps an {@code environmentId} that names no environment to a 400 validation problem on that field.
+     *
+     * @param exception unknown environment exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(UnknownFeatureFlagEnvironmentException.class)
+    public ResponseEntity<ProblemDetail> handleUnknownFeatureFlagEnvironment(
+            UnknownFeatureFlagEnvironmentException exception, ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
+                "environmentId", "UNKNOWN_ENVIRONMENT", "No environment matches this value."))));
+    }
+
+    /**
+     * Maps an update that names another environment than the flag's own to a 400 validation problem on that field.
+     *
+     * @param exception environment change exception
+     * @param exchange current exchange providing the request instance path
+     * @return problem response
+     */
+    @ExceptionHandler(FeatureFlagEnvironmentChangeException.class)
+    public ResponseEntity<ProblemDetail> handleFeatureFlagEnvironmentChange(
+            FeatureFlagEnvironmentChangeException exception, ServerWebExchange exchange) {
+        return problemResponse(ProblemFactory.validationFailed(exchange, List.of(new FieldError(
+                "environmentId", "ENVIRONMENT_IMMUTABLE", "The environment of a feature flag cannot be changed."))));
     }
 
     /**

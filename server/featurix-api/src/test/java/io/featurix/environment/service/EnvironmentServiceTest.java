@@ -58,11 +58,16 @@ class EnvironmentServiceTest {
     @Mock
     private WorkflowService workflowService;
 
+    @Mock
+    private io.featurix.featureflag.service.FeatureFlagService featureFlagService;
+
     private EnvironmentService service;
 
     @BeforeEach
     void setUp() {
-        service = new EnvironmentService(repository, clock, new EnvironmentMapperImpl(), workflowService);
+        service = new EnvironmentService(repository, clock, new EnvironmentMapperImpl(), workflowService,
+                featureFlagService);
+        org.mockito.Mockito.lenient().when(featureFlagService.namesUsingEnvironment(any())).thenReturn(Mono.just(List.of()));
     }
 
     @Test

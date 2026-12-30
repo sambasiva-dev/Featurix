@@ -1,0 +1,81 @@
+databaseChangeLog:
+  # File number 007 is the seventh changelog file; changeset number 017 is its only changeset (015 and 016 belong to
+  # 006-create-users.yaml, so numbering continues from there). The difference is intentional.
+  #
+  # Every feature flag now lives in one environment, chosen when the flag is created and never changed. Flags that
+  # exist before this change are placed in the seeded Dev environment. When flags exist and Dev is gone there is no
+  # honest place to put them, so the migration stops before it changes anything.
+  #
+  # The environment is part of the owned-name key: one workspace may own the same name once per environment.
+  # Rolling back restores the old key. If two flags of one workspace share a name in different environments that key
+  # cannot be restored, and the rollback is refused by the database with the schema left as it was.
+
+  - changeSet:
+      id: 017-place-feature-flags-in-environments
+      author: featurix
+      preConditions:
+        - onFail: HALT
+          onFailMessage: >-
+            Cannot place existing feature flags in an environment because the Dev environment
+            (01a2afa5-ac00-7000-9573-f3341b7b3b4e) does not exist. Nothing was changed, neither the schema nor the
+            flags. Restore the Dev environment, or delete the feature flags, then run the migration
+            again.
+          or:
+            - sqlCheck:
+                expectedResult: 0
+                sql: SELECT count(*) FROM feature_flags
+            - sqlCheck:
+                expectedResult: 1
+                sql: SELECT count(*) FROM environments WHERE id = '01a2afa5-ac00-7000-9573-f3341b7b3b4e'
+      changes:
+        - addColumn:
+            tableName: feature_flags
+            columns:
+              - column:
+                  name: environment_id
+                  type: uuid
+        - sql:
+            comment: Existing flags move to the seeded Dev environment. Version, timestamps, name and value are not touched.
+            sql: |-
+              UPDATE feature_flags SET environment_id = '01a2afa5-ac00-7000-9573-f3341b7b3b4e'
+        - addNotNullConstraint:
+            tableName: feature_flags
+            columnName: environment_id
+            columnDataType: uuid
+        - addForeignKeyConstraint:
+            baseTableName: feature_flags
+            baseColumnNames: environment_id
+            constraintName: fk_feature_flags_environment
+            referencedTableName: environments
+            referencedColumnNames: id
+            onDelete: NO ACTION
+        - createIndex:
+            tableName: feature_flags
+            indexName: ix_feature_flags_environment
+            columns:
+              - column:
+                  name: environment_id
+        - dropUniqueConstraint:
+            tableName: feature_flags
+            constraintName: ux_feature_flags_workspace_name
+        - addUniqueConstraint:
+            tableName: feature_flags
+            columnNames: workspace_id, environment_id, name
+            constraintName: ux_feature_flags_workspace_env_name
+      rollback:
+        - dropUniqueConstraint:
+            tableName: feature_flags
+            constraintName: ux_feature_flags_workspace_env_name
+        - addUniqueConstraint:
+            tableName: feature_flags
+            columnNames: workspace_id, name
+            constraintName: ux_feature_flags_workspace_name
+        - dropIndex:
+            tableName: feature_flags
+            indexName: ix_feature_flags_environment
+        - dropForeignKeyConstraint:
+            baseTableName: feature_flags
+            constraintName: fk_feature_flags_environment
+        - dropColumn:
+            tableName: feature_flags
+            columnName: environment_id

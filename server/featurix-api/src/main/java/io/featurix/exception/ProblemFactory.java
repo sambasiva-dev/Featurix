@@ -88,8 +88,34 @@ public final class ProblemFactory {
      * @return problem details
      */
     public static ProblemDetail environmentInUse(ServerWebExchange exchange, List<String> workflowNames) {
-        return create(exchange, HttpStatus.CONFLICT, "environment-in-use", "Environment in use",
-                "The environment is used by these workflows: " + String.join(", ", workflowNames) + ".", null);
+        return environmentInUse(exchange, workflowNames, List.of());
+    }
+
+    /**
+     * Creates a 409 problem for a delete of an environment that workflows still include or feature flags still live in.
+     * The text names whichever of the two lists is not empty, workflows first.
+     *
+     * @param exchange current exchange providing the request instance path
+     * @param workflowNames names of the workflows that include the environment, may be empty
+     * @param flagNames feature flags in the environment as {@code NAME (Workspace)}, may be empty
+     * @return problem details
+     */
+    public static ProblemDetail environmentInUse(ServerWebExchange exchange, List<String> workflowNames,
+            List<String> flagNames) {
+        StringBuilder detail = new StringBuilder();
+        if (!workflowNames.isEmpty()) {
+            detail.append("The environment is used by these workflows: ").append(String.join(", ", workflowNames))
+                    .append('.');
+        }
+        if (!flagNames.isEmpty()) {
+            if (detail.length() > 0) {
+                detail.append(' ');
+            }
+            detail.append("The environment is used by these feature flags: ").append(String.join(", ", flagNames))
+                    .append('.');
+        }
+        return create(exchange, HttpStatus.CONFLICT, "environment-in-use", "Environment in use", detail.toString(),
+                null);
     }
 
     /**

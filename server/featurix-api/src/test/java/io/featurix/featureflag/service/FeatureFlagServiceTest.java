@@ -70,6 +70,7 @@ class FeatureFlagServiceTest {
     private static final UUID UNKNOWN = UUID.fromString("44444444-4444-4444-4444-444444444444");
     private static final UUID DEFAULT_WORKFLOW = UUID.fromString("55555555-5555-5555-5555-555555555555");
     private static final UUID GLOBAL = WorkspaceRules.GLOBAL_ID;
+    private static final UUID ENV = UUID.fromString("66666666-6666-6666-6666-666666666666");
     private static final String NAME = "PAYMENTS-API";
     private static final Instant CREATED = Instant.parse("2026-12-01T09:00:00Z");
     private static final UUID FLAG_ID = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
@@ -84,6 +85,9 @@ class FeatureFlagServiceTest {
     private WorkspaceRepository workspaces;
 
     @Mock
+    private io.featurix.environment.repository.EnvironmentRepository environments;
+
+    @Mock
     private FeatureFlagShareWriter shareWriter;
 
     private FeatureFlagService service;
@@ -93,7 +97,10 @@ class FeatureFlagServiceTest {
         // The transaction boundary passes its work straight through: atomicity is proven in integration tests.
         TransactionalOperator transactionalOperator = Mockito.mock(TransactionalOperator.class,
                 invocation -> invocation.getArgument(0));
-        service = new FeatureFlagService(featureFlags, workspaces, shareWriter, transactionalOperator,
+        lenient().when(environments.lockAllByIdIn(anyCollection())).thenAnswer(invocation -> Flux.fromIterable(
+                ((Collection<UUID>) invocation.getArgument(0)).stream().distinct().map(id ->
+                        new io.featurix.environment.entity.EnvironmentEntity(id, "Dev", "d", NOW, NOW, 1L)).toList()));
+        service = new FeatureFlagService(featureFlags, workspaces, environments, shareWriter, transactionalOperator,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -161,14 +168,14 @@ class FeatureFlagServiceTest {
 
         assertEquals(0, failure.index());
         assertEquals(FeatureFlagSharingException.Code.SHARED_WITH_OWNER, failure.code());
-        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), anyCollection());
+        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), any(), anyCollection());
         verify(featureFlags, never()).save(any());
     }
 
     @Test
     void sharingRuleIsReportedBeforeAnOwnedNameClash() {
         knownWorkspaces(OWNER);
-        lenient().when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        lenient().when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.just(new VisibleFlag(UNKNOWN, OWNER, OWNER)));
 
         FeatureFlagSharingException failure = assertThrows(FeatureFlagSharingException.class,
@@ -176,7 +183,7 @@ class FeatureFlagServiceTest {
 
         assertEquals(0, failure.index());
         assertEquals(FeatureFlagSharingException.Code.SHARED_WITH_OWNER, failure.code());
-        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), anyCollection());
+        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), any(), anyCollection());
     }
 
     @Test
@@ -188,7 +195,7 @@ class FeatureFlagServiceTest {
 
         assertEquals(1, failure.index());
         assertEquals(FeatureFlagSharingException.Code.DUPLICATE, failure.code());
-        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), anyCollection());
+        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), any(), anyCollection());
     }
 
     @Test
@@ -230,7 +237,7 @@ class FeatureFlagServiceTest {
     @Test
     void ownedNameClashIsRefusedAndNothingIsSaved() {
         knownWorkspaces(OWNER);
-        when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.just(new VisibleFlag(UNKNOWN, OWNER, OWNER)));
 
         FeatureFlagNameClashException failure = assertThrows(FeatureFlagNameClashException.class,
@@ -240,7 +247,7 @@ class FeatureFlagServiceTest {
         assertEquals(OWNER, failure.workspaceId());
         ArgumentCaptor<UUID> excluded = uuidCaptor();
         ArgumentCaptor<Collection<UUID>> targets = collectionCaptor();
-        verify(featureFlags).findVisibleNameHolders(org.mockito.ArgumentMatchers.eq(NAME), excluded.capture(),
+        verify(featureFlags).findVisibleNameHolders(org.mockito.ArgumentMatchers.eq(NAME), excluded.capture(), any(),
                 targets.capture());
         assertNull(excluded.getValue());
         assertEquals(List.of(OWNER), List.copyOf(targets.getValue()));
@@ -250,7 +257,7 @@ class FeatureFlagServiceTest {
     @Test
     void sharedInNameClashIsRefusedAndNothingIsSaved() {
         knownWorkspaces(OWNER, SEARCH);
-        when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.just(new VisibleFlag(BILLING, SEARCH, SEARCH)));
 
         FeatureFlagNameClashException failure = assertThrows(FeatureFlagNameClashException.class,
@@ -264,28 +271,28 @@ class FeatureFlagServiceTest {
     @Test
     void validBodyWithAnOwnedNameIsRefusedAsTheLastCheck() {
         knownWorkspaces(OWNER, SEARCH);
-        when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.just(new VisibleFlag(UNKNOWN, OWNER, OWNER)));
 
         assertThrows(FeatureFlagNameClashException.class,
                 () -> service.create(body(createJson(OWNER, shares(SEARCH)))).block());
 
         verify(workspaces).lockAllByIdIn(anyCollection());
-        verify(featureFlags).findVisibleNameHolders(anyString(), any(), anyCollection());
+        verify(featureFlags).findVisibleNameHolders(anyString(), any(), any(), anyCollection());
         verify(featureFlags, never()).save(any());
     }
 
     @Test
     void clashQueryTargetsOwnerAndSharesAndTheCreateExcludesNothing() {
         knownWorkspaces(OWNER, SEARCH);
-        when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection())).thenReturn(Flux.empty());
+        when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection())).thenReturn(Flux.empty());
         stubWritesSucceed();
 
         service.create(body(createJson(OWNER, shares(SEARCH)))).block();
 
         ArgumentCaptor<UUID> excluded = uuidCaptor();
         ArgumentCaptor<Collection<UUID>> targets = collectionCaptor();
-        verify(featureFlags).findVisibleNameHolders(org.mockito.ArgumentMatchers.eq(NAME), excluded.capture(),
+        verify(featureFlags).findVisibleNameHolders(org.mockito.ArgumentMatchers.eq(NAME), excluded.capture(), any(),
                 targets.capture());
         assertNull(excluded.getValue());
         assertEquals(Set.of(OWNER, SEARCH), new HashSet<>(targets.getValue()));
@@ -523,7 +530,7 @@ class FeatureFlagServiceTest {
         assertEquals(Set.of(OWNER, BILLING, SEARCH), new HashSet<>(locked.getValue()));
         ArgumentCaptor<Collection<UUID>> targets = collectionCaptor();
         ArgumentCaptor<UUID> excluded = uuidCaptor();
-        verify(featureFlags).findVisibleNameHolders(org.mockito.ArgumentMatchers.eq(NAME), excluded.capture(),
+        verify(featureFlags).findVisibleNameHolders(org.mockito.ArgumentMatchers.eq(NAME), excluded.capture(), any(),
                 targets.capture());
         assertEquals(FLAG_ID, excluded.getValue());
         assertEquals(Set.of(BILLING, SEARCH), new HashSet<>(targets.getValue()));
@@ -540,7 +547,7 @@ class FeatureFlagServiceTest {
 
         assertEquals(0, failure.index());
         assertEquals(FeatureFlagSharingException.Code.SHARED_WITH_OWNER, failure.code());
-        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), anyCollection());
+        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), any(), anyCollection());
         verify(featureFlags, never()).save(any());
     }
 
@@ -548,7 +555,7 @@ class FeatureFlagServiceTest {
     void nameChangeIsCheckedAgainstAKeptShareTargetThatHoldsTheName() {
         stubRows(rows(FLAG_ID, OWNER, "ORDERS", false, 1L, BILLING));
         knownWorkspaces(OWNER, BILLING);
-        when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.just(new VisibleFlag(UNKNOWN, SEARCH, BILLING)));
 
         FeatureFlagNameClashException failure = assertThrows(FeatureFlagNameClashException.class,
@@ -558,7 +565,7 @@ class FeatureFlagServiceTest {
         assertEquals(NAME, failure.name());
         assertEquals(BILLING, failure.workspaceId());
         ArgumentCaptor<Collection<UUID>> targets = collectionCaptor();
-        verify(featureFlags).findVisibleNameHolders(anyString(), any(), targets.capture());
+        verify(featureFlags).findVisibleNameHolders(anyString(), any(), any(), targets.capture());
         assertTrue(targets.getValue().contains(BILLING));
         verify(featureFlags, never()).save(any());
     }
@@ -573,14 +580,14 @@ class FeatureFlagServiceTest {
 
         assertEquals(2L, stored.version());
         verify(workspaces, never()).lockAllByIdIn(any());
-        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), anyCollection());
+        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), any(), anyCollection());
     }
 
     @Test
     void addedShareIsCheckedAgainstTheWorkspaceThatOwnsTheName() {
         stubRows(rows(FLAG_ID, OWNER, NAME, false, 1L));
         knownWorkspaces(OWNER, BILLING);
-        when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.just(new VisibleFlag(UNKNOWN, BILLING, BILLING)));
 
         FeatureFlagNameClashException failure = assertThrows(FeatureFlagNameClashException.class,
@@ -588,7 +595,7 @@ class FeatureFlagServiceTest {
                         BOOLEAN_TRUE, null)), null).block());
 
         assertEquals(BILLING, failure.workspaceId());
-        verify(featureFlags).findVisibleNameHolders(anyString(), any(), anyCollection());
+        verify(featureFlags).findVisibleNameHolders(anyString(), any(), any(), anyCollection());
         verify(featureFlags, never()).save(any());
     }
 
@@ -596,7 +603,7 @@ class FeatureFlagServiceTest {
     void addedShareIsCheckedAgainstTheWorkspaceThatAlreadySharesTheName() {
         stubRows(rows(FLAG_ID, OWNER, NAME, false, 1L));
         knownWorkspaces(OWNER, BILLING);
-        when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.just(new VisibleFlag(UNKNOWN, SEARCH, BILLING)));
 
         FeatureFlagNameClashException failure = assertThrows(FeatureFlagNameClashException.class,
@@ -618,7 +625,7 @@ class FeatureFlagServiceTest {
 
         assertEquals(1, failure.index());
         assertEquals(FeatureFlagSharingException.Code.DUPLICATE, failure.code());
-        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), anyCollection());
+        verify(featureFlags, never()).findVisibleNameHolders(anyString(), any(), any(), anyCollection());
     }
 
     @Test
@@ -676,7 +683,7 @@ class FeatureFlagServiceTest {
 
     private static FeatureFlagRow flagRow(UUID id, UUID owner, String name, boolean status, long version,
             UUID share, Integer position) {
-        return new FeatureFlagRow(id, owner, name, "Stored description", "BOOLEAN", Json.of(BOOLEAN_TRUE), status,
+        return new FeatureFlagRow(id, owner, ENV, "Dev", name, "Stored description", "BOOLEAN", Json.of(BOOLEAN_TRUE), status,
                 version, CREATED, CREATED, share, position);
     }
 
@@ -691,7 +698,7 @@ class FeatureFlagServiceTest {
         String shared = sharedWorkspaces == null ? "" : ",\"sharedWorkspaces\":" + sharedWorkspaces;
         String statusPart = status == null ? "" : ",\"status\":" + status;
         return "{\"name\":\"" + name + "\",\"description\":\"Updated description\",\"workspaceId\":\"" + owner
-                + "\",\"type\":\"" + type + "\",\"value\":" + valueJson + shared + statusPart + "}";
+                + "\",\"environmentId\":\"" + ENV + "\",\"type\":\"" + type + "\",\"value\":" + valueJson + shared + statusPart + "}";
     }
 
     private void knownWorkspaces(UUID... ids) {
@@ -704,7 +711,7 @@ class FeatureFlagServiceTest {
     }
 
     private void noClash() {
-        lenient().when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        lenient().when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.empty());
     }
 
@@ -715,7 +722,7 @@ class FeatureFlagServiceTest {
     }
 
     private static FeatureFlagEntity saved(FeatureFlagEntity entity) {
-        return new FeatureFlagEntity(entity.id(), entity.workspaceId(), entity.name(), entity.description(),
+        return new FeatureFlagEntity(entity.id(), entity.workspaceId(), entity.environmentId(), entity.name(), entity.description(),
                 entity.type(), entity.value(), entity.status(), entity.createdAt(), entity.updatedAt(),
                 entity.version() + 1);
     }
@@ -738,7 +745,7 @@ class FeatureFlagServiceTest {
     private static String createJson(UUID owner, String sharedWorkspaces) {
         String shared = sharedWorkspaces == null ? "" : ",\"sharedWorkspaces\":" + sharedWorkspaces;
         return "{\"name\":\"payments-api\",\"description\":\"Payments API toggle\",\"workspaceId\":\"" + owner
-                + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}" + shared + "}";
+                + "\",\"environmentId\":\"" + ENV + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}" + shared + "}";
     }
 
     private static JsonNode body(String json) {

@@ -25,7 +25,7 @@ class WorkspaceFeatureFlagDeleteIT extends AbstractFeatureFlagIT {
 
         assertProblem(refused, 409, WORKSPACES + "/" + payments);
         assertEquals("Workspace in use", refused.text("title"));
-        assertTrue(refused.text("detail").contains("PAY-API"), refused.text("detail"));
+        assertTrue(refused.text("detail").contains("PAY-API (Dev)"), refused.text("detail"));
         assertEquals(200, getWorkspace(payments).status());
         assertEquals("\"1\"", getFlag(flag).etag());
     }
@@ -40,7 +40,7 @@ class WorkspaceFeatureFlagDeleteIT extends AbstractFeatureFlagIT {
         Response refused = deleteWorkspace(search);
 
         assertProblem(refused, 409, WORKSPACES + "/" + search);
-        assertTrue(refused.text("detail").contains("SHARED-TOGGLE"), refused.text("detail"));
+        assertTrue(refused.text("detail").contains("SHARED-TOGGLE (Dev)"), refused.text("detail"));
         assertEquals(200, getWorkspace(search).status());
         assertEquals(List.of(search), sharedOf(getFlag(flag)));
     }

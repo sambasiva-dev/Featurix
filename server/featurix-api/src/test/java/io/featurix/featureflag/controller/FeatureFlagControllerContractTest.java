@@ -71,6 +71,7 @@ class FeatureFlagControllerContractTest {
     private static final Instant NOW = Instant.parse("2026-12-28T12:00:00Z");
     private static final Instant CREATED = Instant.parse("2026-12-01T09:00:00Z");
     private static final String PATH = "/api/v1/features";
+    private static final UUID ENV = UUID.fromString("66666666-6666-6666-6666-666666666666");
     private static final UUID PAYMENTS = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID SEARCH = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID BILLING = UUID.fromString("33333333-3333-3333-3333-333333333333");
@@ -91,6 +92,9 @@ class FeatureFlagControllerContractTest {
     private WorkspaceRepository workspaces;
 
     @Mock
+    private io.featurix.environment.repository.EnvironmentRepository environments;
+
+    @Mock
     private FeatureFlagShareWriter shareWriter;
 
     private JsonMapper jsonMapper;
@@ -102,8 +106,11 @@ class FeatureFlagControllerContractTest {
         // The transaction boundary passes its work straight through, as in the service unit test.
         TransactionalOperator transactionalOperator = Mockito.mock(TransactionalOperator.class,
                 invocation -> invocation.getArgument(0));
-        FeatureFlagService service = new FeatureFlagService(featureFlags, workspaces, shareWriter,
+        FeatureFlagService service = new FeatureFlagService(featureFlags, workspaces, environments, shareWriter,
                 transactionalOperator, Clock.fixed(NOW, ZoneOffset.UTC));
+        lenient().when(environments.lockAllByIdIn(anyCollection())).thenAnswer(invocation -> Flux.fromIterable(
+                ((Collection<UUID>) invocation.getArgument(0)).stream().distinct().map(id ->
+                        new io.featurix.environment.entity.EnvironmentEntity(id, "Dev", "d", NOW, NOW, 1L)).toList()));
         jsonMapper = WebJsonConfiguration.createJsonMapper();
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
@@ -122,7 +129,7 @@ class FeatureFlagControllerContractTest {
 
     // HTTP-01
     @Test
-    void createSucceedsWithLocationEtagOneAndExactlyTheTenProperties() {
+    void createSucceedsWithLocationEtagOneAndExactlyTheElevenProperties() {
         acceptWrites(PAYMENTS);
 
         EntityExchangeResult<byte[]> result = exchange(post(flag(name("payments-api"), DESCRIPTION,
@@ -131,8 +138,8 @@ class FeatureFlagControllerContractTest {
         JsonNode json = json(result);
         assertEquals("\"1\"", result.getResponseHeaders().getETag());
         assertEquals(PATH + "/" + json.path("id").asString(), result.getResponseHeaders().getLocation().getPath());
-        assertEquals(Set.of("id", "name", "description", "workspaceId", "sharedWorkspaces", "type", "value", "status",
-                "createdAt", "updatedAt"), propertyNames(json));
+        assertEquals(Set.of("id", "name", "description", "workspaceId", "environment", "sharedWorkspaces", "type", "value",
+                "status", "createdAt", "updatedAt"), propertyNames(json));
         assertEquals("PAYMENTS-API", json.path("name").asString());
         assertEquals(0, json.path("sharedWorkspaces").size());
         assertEquals(json.path("createdAt").asString(), json.path("updatedAt").asString());
@@ -383,7 +390,7 @@ class FeatureFlagControllerContractTest {
                 shares(PAYMENTS))), 400);
 
         assertError(problem, "sharedWorkspaces[0]", "SHARED_WITH_OWNER");
-        verify(featureFlags, never()).findVisibleNameHolders(any(), any(), any());
+        verify(featureFlags, never()).findVisibleNameHolders(any(), any(), any(), any());
         assertNothingStored();
     }
 
@@ -782,7 +789,7 @@ class FeatureFlagControllerContractTest {
     void oversizedBodyIsA4xxProblemAndNothingIsStored() {
         acceptWrites(PAYMENTS);
         String padded = "{" + " ".repeat(300 * 1024) + "\"name\":\"payments-api\",\"description\":\"Payments API toggle\","
-                + "\"workspaceId\":\"" + PAYMENTS + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}}";
+                + "\"workspaceId\":\"" + PAYMENTS + "\",\"environmentId\":\"" + ENV + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}}";
 
         EntityExchangeResult<byte[]> result = post(padded).exchange().expectBody().returnResult();
 
@@ -804,7 +811,7 @@ class FeatureFlagControllerContractTest {
 
     private void acceptWrites(UUID... known) {
         knownWorkspaces(known);
-        lenient().when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        lenient().when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.empty());
         lenient().when(featureFlags.save(any(FeatureFlagEntity.class)))
                 .thenAnswer(invocation -> Mono.just(saved(invocation.getArgument(0))));
@@ -821,7 +828,7 @@ class FeatureFlagControllerContractTest {
     }
 
     private void clash() {
-        lenient().when(featureFlags.findVisibleNameHolders(anyString(), any(), anyCollection()))
+        lenient().when(featureFlags.findVisibleNameHolders(anyString(), any(), any(), anyCollection()))
                 .thenReturn(Flux.just(new VisibleFlag(UNKNOWN, PAYMENTS, PAYMENTS)));
     }
 
@@ -935,7 +942,7 @@ class FeatureFlagControllerContractTest {
     }
 
     private static String owner(Object id) {
-        return "\"workspaceId\":\"" + id + "\"";
+        return "\"workspaceId\":\"" + id + "\",\"environmentId\":\"" + ENV + "\"";
     }
 
     private static String shares(Object... ids) {
@@ -951,7 +958,7 @@ class FeatureFlagControllerContractTest {
     }
 
     private static FeatureFlagEntity saved(FeatureFlagEntity entity) {
-        return new FeatureFlagEntity(entity.id(), entity.workspaceId(), entity.name(), entity.description(),
+        return new FeatureFlagEntity(entity.id(), entity.workspaceId(), entity.environmentId(), entity.name(), entity.description(),
                 entity.type(), entity.value(), entity.status(), entity.createdAt(), entity.updatedAt(),
                 entity.version() + 1);
     }
@@ -961,7 +968,7 @@ class FeatureFlagControllerContractTest {
     }
 
     private static FeatureFlagRow row(UUID id, UUID owner, String name, long version, UUID share, Integer position) {
-        return new FeatureFlagRow(id, owner, name, "Stored description", "BOOLEAN", Json.of("{\"enabled\":true}"),
+        return new FeatureFlagRow(id, owner, ENV, "Dev", name, "Stored description", "BOOLEAN", Json.of("{\"enabled\":true}"),
                 false, version, CREATED, CREATED, share, position);
     }
 }

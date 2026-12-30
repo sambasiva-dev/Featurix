@@ -12,6 +12,8 @@ import org.springframework.data.relational.core.mapping.Column;
  *
  * @param id flag identifier
  * @param workspaceId owning workspace
+ * @param environmentId environment of the flag
+ * @param environmentName current name of that environment
  * @param name stored name
  * @param description stored description
  * @param type stored type name
@@ -26,6 +28,8 @@ import org.springframework.data.relational.core.mapping.Column;
 public record FeatureFlagRow(
         @Column("id") UUID id,
         @Column("workspace_id") UUID workspaceId,
+        @Column("environment_id") UUID environmentId,
+        @Column("environment_name") String environmentName,
         @Column("name") String name,
         @Column("description") String description,
         @Column("type") String type,

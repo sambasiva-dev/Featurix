@@ -20,11 +20,13 @@ class FeatureFlagAnonymousAccessIT extends AbstractSecurityIT {
     private static final String FEATURES = "/api/v1/features";
 
     private String owner;
+    private String dev;
 
     @BeforeEach
     void seedFixture() {
+        dev = createEnvironment("Dev");
         String workflow = createWorkflow(workflowBody("Release path", "Main route",
-                createEnvironment("Dev"), createEnvironment("Test"))).id();
+                dev, createEnvironment("Test"))).id();
         execute("INSERT INTO workspaces (id, name, description, default_workflow_id, version, created_at, updated_at)"
                 + " VALUES ('" + WorkspaceRules.GLOBAL_ID + "', 'Global', 'Shared by the whole organization', '"
                 + workflow + "', 1, now(), now())");
@@ -39,7 +41,7 @@ class FeatureFlagAnonymousAccessIT extends AbstractSecurityIT {
 
     private String flagBody() {
         return "{\"name\":\"payments-api\",\"description\":\"Toggle for the team\",\"workspaceId\":\"" + owner
-                + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}}";
+                + "\",\"environmentId\":\"" + dev + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}}";
     }
 
     @Test

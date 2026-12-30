@@ -18,6 +18,9 @@ final class FeatureFlagRequests {
     /** An existing owning workspace identifier used by the body fixtures. */
     static final UUID OWNER = UUID.fromString("0190f5a2-7c3b-7a00-8f00-000000000001");
 
+    /** An environment identifier used by the body fixtures. */
+    static final UUID ENVIRONMENT = UUID.fromString("0190f5a2-7c3b-7a00-8f00-0000000000e1");
+
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private FeatureFlagRequests() {
@@ -41,7 +44,7 @@ final class FeatureFlagRequests {
      */
     static String booleanBody(String extraMembers) {
         return "{\"name\":\"payments-api\",\"description\":\"Payments API toggle\",\"workspaceId\":\"" + OWNER
-                + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}" + extraMembers + "}";
+                + "\",\"environmentId\":\"" + ENVIRONMENT + "\",\"type\":\"BOOLEAN\",\"value\":{\"enabled\":true}" + extraMembers + "}";
     }
 
     /**

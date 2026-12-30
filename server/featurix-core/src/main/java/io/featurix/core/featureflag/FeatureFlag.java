@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
  * @param name feature flag name, stored in uppercase
  * @param description required description, stored exactly as submitted
  * @param workspaceId identifier of the owning workspace; Global is allowed
+ * @param environmentId identifier of the environment the flag lives in; fixed when the flag is created
  * @param sharedWorkspaces identifiers of the workspaces the flag is shared with, in submitted order
  * @param type value type
  * @param value value, validated against {@code type}
@@ -32,13 +33,14 @@ public record FeatureFlag(
         String name,
         String description,
         UUID workspaceId,
+        UUID environmentId,
         List<UUID> sharedWorkspaces,
         FeatureFlagType type,
         FeatureFlagValue value,
         boolean status) {
 
     private static final Set<String> PROPERTIES = Set.of(
-            "name", "description", "workspaceId", "sharedWorkspaces", "type", "value", "status");
+            "name", "description", "workspaceId", "environmentId", "sharedWorkspaces", "type", "value", "status");
 
     private static final Pattern UUID_TEXT = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
@@ -57,6 +59,10 @@ public record FeatureFlag(
         if (workspaceId == null) {
             violations.add(new FieldViolation("workspaceId", FieldViolation.REQUIRED,
                     "Workspace identifier is required."));
+        }
+        if (environmentId == null) {
+            violations.add(new FieldViolation("environmentId", FieldViolation.REQUIRED,
+                    "Environment identifier is required."));
         }
         FeatureFlagRules.sharedWorkspacesLengthViolation(sharedWorkspaces.size()).ifPresent(violations::add);
         if (!violations.isEmpty()) {
@@ -120,6 +126,18 @@ public record FeatureFlag(
             }
         }
 
+        UUID environmentId = null;
+        JsonNode environmentNode = body.get("environmentId");
+        if (!present(environmentNode)) {
+            violations.add(new FieldViolation("environmentId", FieldViolation.REQUIRED,
+                    "Environment identifier is required."));
+        } else {
+            environmentId = uuidOrNull(environmentNode);
+            if (environmentId == null) {
+                violations.add(invalid("environmentId", "Environment identifier must be a UUID."));
+            }
+        }
+
         List<UUID> shared = new ArrayList<>();
         JsonNode sharedNode = body.get("sharedWorkspaces");
         if (present(sharedNode)) {
@@ -180,7 +198,7 @@ public record FeatureFlag(
         if (!violations.isEmpty()) {
             throw new FeatureFlagValidationException(violations);
         }
-        return new FeatureFlag(name, description, workspaceId, shared, type, value, status);
+        return new FeatureFlag(name, description, workspaceId, environmentId, shared, type, value, status);
     }
 
     private static boolean present(@Nullable JsonNode node) {

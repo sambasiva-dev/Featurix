@@ -45,8 +45,8 @@ class RoleMigrationIT {
     /** Changesets 010 to 014: the role migration. */
     private static final int ROLE_CHANGESETS = 5;
 
-    /** Changesets 015 and 016: the user migration, which sits after the role migration and rolls back first. */
-    private static final int USER_CHANGESETS_AFTER_ROLES = 2;
+    /** Changesets 015 to 017: the user migration and the flag environment migration, which sits after the role migration and rolls back first. */
+    private static final int USER_CHANGESETS_AFTER_ROLES = 3;
 
     private static PostgreSQLContainer container;
 
@@ -161,9 +161,9 @@ class RoleMigrationIT {
 
         assertEquals(List.of("009-create-feature-flag-shares", "010-create-roles", "011-create-role-grants",
                         "012-seed-roles", "013-seed-role-grants", "014-guard-admin-role", "015-create-users",
-                        "016-create-user-role-assignments"),
+                        "016-create-user-role-assignments", "017-place-feature-flags-in-environments"),
                 rows("SELECT id FROM databasechangelog ORDER BY orderexecuted OFFSET 8"));
-        assertEquals(16L, number("SELECT count(*) FROM databasechangelog"));
+        assertEquals(17L, number("SELECT count(*) FROM databasechangelog"));
     }
 
     @Test

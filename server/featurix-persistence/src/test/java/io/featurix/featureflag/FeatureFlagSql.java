@@ -27,6 +27,9 @@ final class FeatureFlagSql {
     /** The Global workspace identifier, seeded by the migration. */
     static final String GLOBAL_ID = "01a2b0c4-5b00-7001-9c42-2b6e8d14f0a7";
 
+    /** The seeded Dev environment, the default environment of fixture flags. */
+    static final String DEV_ID = "01a2afa5-ac00-7000-9573-f3341b7b3b4e";
+
     /** A valid BOOLEAN value. */
     static final String BOOLEAN_JSON = "{\"enabled\": true}";
 
@@ -60,7 +63,8 @@ final class FeatureFlagSql {
     }
 
     /**
-     * Inserts one feature flag row, with the database defaults for status and version.
+     * Inserts one feature flag row in the Dev environment (created when a test emptied the environments), with the
+     * database defaults for status and version.
      *
      * @param id flag identifier
      * @param workspace owning workspace
@@ -72,20 +76,63 @@ final class FeatureFlagSql {
      */
     void insertFlag(UUID id, UUID workspace, String name, String description, String type, String json)
             throws SQLException {
+        ensureDev();
+        insertFlagIn(id, workspace, UUID.fromString(DEV_ID), name, description, type, json);
+    }
+
+    /**
+     * Makes sure the seeded Dev environment exists, for tests that emptied the environments table.
+     *
+     * @throws SQLException when the insert fails
+     */
+    void ensureDev() throws SQLException {
+        execute("INSERT INTO environments (id, name, description, version, created_at, updated_at) VALUES ('"
+                + DEV_ID + "', 'Dev', 'Fixture', 1, now(), now()) ON CONFLICT DO NOTHING");
+    }
+
+    /**
+     * Inserts one feature flag row in a given environment, with the database defaults for status and version.
+     *
+     * @param id flag identifier
+     * @param workspace owning workspace
+     * @param environment environment of the flag
+     * @param name stored name
+     * @param description stored description
+     * @param type stored type name
+     * @param json stored value text, cast to jsonb
+     * @throws SQLException when the insert fails
+     */
+    void insertFlagIn(UUID id, UUID workspace, UUID environment, String name, String description, String type,
+            String json) throws SQLException {
         try (Connection connection = LiquibaseTestSupport.connection(container);
                 PreparedStatement statement = connection.prepareStatement("""
-                        INSERT INTO feature_flags (id, workspace_id, name, description, type, value, created_at,
-                                                   updated_at)
-                        VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), now(), now())
+                        INSERT INTO feature_flags (id, workspace_id, environment_id, name, description, type, value,
+                                                   created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, CAST(? AS jsonb), now(), now())
                         """)) {
             statement.setObject(1, id);
             statement.setObject(2, workspace);
-            statement.setString(3, name);
-            statement.setString(4, description);
-            statement.setString(5, type);
-            statement.setString(6, json);
+            statement.setObject(3, environment);
+            statement.setString(4, name);
+            statement.setString(5, description);
+            statement.setString(6, type);
+            statement.setString(7, json);
             statement.executeUpdate();
         }
+    }
+
+    /**
+     * Inserts an environment with a fresh identifier.
+     *
+     * @param name environment name
+     * @return the new environment identifier
+     * @throws SQLException when the insert fails
+     */
+    UUID insertEnvironment(String name) throws SQLException {
+        UUID id = UUID.randomUUID();
+        execute("INSERT INTO environments (id, name, description, version, created_at, updated_at) VALUES ('" + id
+                + "', '" + name + "', 'Fixture', 1, now(), now())");
+        return id;
     }
 
     /**

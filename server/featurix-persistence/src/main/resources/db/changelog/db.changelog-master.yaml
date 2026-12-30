@@ -11,3 +11,5 @@ databaseChangeLog:
       file: db/changelog/005-create-roles.yaml
   - include:
       file: db/changelog/006-create-users.yaml
+  - include:
+      file: db/changelog/007-feature-flag-environment.yaml
